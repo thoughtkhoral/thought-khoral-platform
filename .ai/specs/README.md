@@ -1,5 +1,11 @@
 # ThoughtKhoral platform specifications
 
+Approved local correction — 2026-11-30: the root
+[browser API routing proposal](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/task9-browser-api-routing-proposal-2026-11-30.md)
+authorizes the narrow [nginx/test/UI-rebuild sequence](how/implementation.md#approved-conversation-http-proxy-correction--2026-11-30),
+also governed by the [Codex design amendment](how/codex-local-service.md#approved-browser-http-routing-correction--2026-11-30).
+No changed-image activation, provider call or source publication is authorized.
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,

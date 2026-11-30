@@ -63,6 +63,34 @@ names remain unchanged because they are external image interfaces.
 
 ## Compatibility boundary
 
+### Approved conversation HTTP proxy correction — 2026-11-30
+
+The maintainer approved the root
+[routing correction](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/task9-browser-api-routing-proposal-2026-11-30.md)
+after deployed same-origin catalog/defaults GETs returned the SPA HTML fallback
+while direct broker GETs correctly returned JSON authentication errors.
+
+The UI nginx host must forward only `/api/agent-conversations/v1/` to the
+existing room gateway, preserving the full request path/query, method/body,
+Authorization and Origin headers. A `proxy_pass` without a URI preserves the
+public prefix. Keep `/ws` forwarding and static/deep-link behavior unchanged.
+Do not expose `/internal`, add a generic `/api` proxy, redirect the client to
+another origin, relax auth/CORS, log credentials or change protocol behavior.
+
+`scripts/tests/ui-conversation-proxy.py` exercises actual nginx in disposable
+internal-only test resources with a synthetic broker and synthetic bearer text.
+It verifies catalog/default/error/POST forwarding, existing WebSocket headers,
+static content and absence of internal-route forwarding. Retain the original
+image's failing result, candidate mounted-config success and rebuilt baked-image
+success. Cleanup must remove only label-verified owned resources on errors/signals.
+Build only the UI production image from approved platform sources and unchanged
+UI commit `29a940012adfeb796f59c5b89b00cab7a4d0df68`; record its exact image ID.
+Preserve historical profile/image records. This approves local correction/tests
+and rebuild only; changed-image activation and all provider use remain separate.
+
+After any gateway address change, validate/reload nginx and verify the browser
+WebSocket path. Dynamic-DNS redesign is outside this correction.
+
 The PostgreSQL database and role remain `n2n`, the physical volume remains
 `n2n_postgres-data`, and existing PostgreSQL and Keycloak database passwords
 remain `n2n-dev-only`. Existing database contents stay in that volume, the

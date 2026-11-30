@@ -1,5 +1,42 @@
 # Codex room-conversation verification
 
+## Browser conversation HTTP proxy — 2026-11-30
+
+The approved [implementation amendment](../.ai/specs/how/implementation.md#approved-conversation-http-proxy-correction--2026-11-30)
+adds the existing public conversation HTTP prefix to nginx. The root
+[routing proposal](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/task9-browser-api-routing-proposal-2026-11-30.md)
+governs scope and changed-image review. Models/defaults previously reached the
+SPA fallback through the UI origin even though the broker returned correct JSON.
+
+Run the actual nginx regression with an immutable local UI image:
+
+```sh
+python3 scripts/tests/ui-conversation-proxy.py --image sha256:05a28c0bc46bfa1d22b71f497981e4a8ad7cfbe01d6e609e7a291fe6cefb92cc
+```
+
+That historical image must fail the conversation cases; it retains the old
+configuration. Add `--config ui/nginx.conf` to verify candidate configuration,
+then repeat against the rebuilt image without `--config` to verify baked bytes.
+`--evidence` accepts a new output file for the classified synthetic receipt.
+The harness needs the reviewed local Python-capable upstream image, or an
+explicit immutable `--upstream-image`; it never pulls images automatically.
+
+Seven real HTTP/nginx tests cover models/defaults, authentication-error JSON,
+path/query/bearer/origin forwarding, POST bodies, retained WebSocket headers,
+static content and internal-prefix exclusion. Resources have unique ownership
+labels, use an internal-only network and loopback ephemeral ports, and mount no
+real credential/runtime state. Failures and SIGTERM/SIGINT remove only owned
+containers/network. Initial original-image RED, candidate GREEN and both signal
+cleanup checks are retained before the local production rebuild.
+
+The UI rebuild uses the existing production Containerfile and exact unchanged
+UI source `29a940012adfeb796f59c5b89b00cab7a4d0df68`. Record the clean platform
+build commit and resulting image ID separately from later documentation HEADs.
+Preserve all original image overrides, component pins and profile digests.
+This package regression is provider-free; actual admitted-stack browser and
+provider/live acceptance remain separate gates. Do not replace the running UI
+image or configuration during these checks.
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
