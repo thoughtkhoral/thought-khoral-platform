@@ -1,0 +1,155 @@
+{
+  "kind": "provider-free-browser-api-routing-correction",
+  "recordedAt": "2026-11-30T16:15:40.793705+00:00",
+  "authority": "maintainer approved narrow nginx correction, provider-free tests and local UI-only build",
+  "platformBaseCommit": "60ec83c06b1e4bbffcd5bdd69aee6575608e5e3a",
+  "platformBuildCommit": "2106cbe72eebeed025b959e1e37a227c0038028a",
+  "uiSourceCommit": "29a940012adfeb796f59c5b89b00cab7a4d0df68",
+  "image": "sha256:685f3e5ab2af74be76a0855cf94e61e4d139b3fec9f085675d39aef46ce3b634",
+  "platform": "linux/arm64",
+  "imageProvenanceLabelsVerified": true,
+  "buildInputs": {
+    "kind": "exact-ui-production-build-inputs",
+    "platformSource": "2106cbe72eebeed025b959e1e37a227c0038028a",
+    "uiSource": "29a940012adfeb796f59c5b89b00cab7a4d0df68",
+    "archives": {
+      "thought-khoral-platform": "e504c652851169e7c43ba6f8f0091f63a2951fcb074467dde5cbf01cb746b78d",
+      "thought-khoral-workspace-ui": "c3221484958f3625936544c357d6ed3bd605de0077155883d8ea5b69c578c6ff"
+    },
+    "nginxConfigSha256": "d7df341b8367c2367f2c2d38acd9569ec6420d55b14ed2f82e6996d47b9f3b23"
+  },
+  "build": {
+    "containerfile": "containers/ui.Containerfile",
+    "pullPolicy": "never",
+    "jobs": 1,
+    "exitCode": 0,
+    "lockedUiDependencyAndBuildStagesRetained": true,
+    "unchangedUiBuildStagesReusedCache": true
+  },
+  "routeRed": {
+    "kind": "actual-nginx-synthetic-upstream",
+    "image": "sha256:05a28c0bc46bfa1d22b71f497981e4a8ad7cfbe01d6e609e7a291fe6cefb92cc",
+    "harnessSha256": "768111365c515b0d795edf17d538617c0f93367dae184aefe2ef4b8ceb321151",
+    "configMode": "baked-image",
+    "installedConfigSha256": "52a4a3750e5f4f156eb5b1d97e806f6bfb9891427f7d3b478e6f4e4de19b8a86",
+    "tests": 7,
+    "failures": 5,
+    "errors": 0,
+    "ownedResourcesRemoved": true,
+    "testNetworkInternal": true,
+    "realCredentialsOrRuntimeStateMounted": false,
+    "providerCalls": 0
+  },
+  "candidateConfigGreen": {
+    "kind": "actual-nginx-synthetic-upstream",
+    "image": "sha256:05a28c0bc46bfa1d22b71f497981e4a8ad7cfbe01d6e609e7a291fe6cefb92cc",
+    "harnessSha256": "768111365c515b0d795edf17d538617c0f93367dae184aefe2ef4b8ceb321151",
+    "configMode": "mounted-candidate",
+    "installedConfigSha256": "d7df341b8367c2367f2c2d38acd9569ec6420d55b14ed2f82e6996d47b9f3b23",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0,
+    "ownedResourcesRemoved": true,
+    "testNetworkInternal": true,
+    "realCredentialsOrRuntimeStateMounted": false,
+    "providerCalls": 0
+  },
+  "bakedImageGreen": {
+    "kind": "actual-nginx-synthetic-upstream",
+    "image": "sha256:685f3e5ab2af74be76a0855cf94e61e4d139b3fec9f085675d39aef46ce3b634",
+    "harnessSha256": "85f664c3ac8bef32875178e60451358e8da155b123753b348d5746df2159dbd8",
+    "configMode": "baked-image",
+    "installedConfigSha256": "d7df341b8367c2367f2c2d38acd9569ec6420d55b14ed2f82e6996d47b9f3b23",
+    "tests": 7,
+    "failures": 0,
+    "errors": 0,
+    "ownedResourcesRemoved": true,
+    "testNetworkInternal": true,
+    "realCredentialsOrRuntimeStateMounted": false,
+    "providerCalls": 0
+  },
+  "cleanupReviewRegression": {
+    "beforeFix": [
+      {
+        "stage": "cleanup",
+        "signal": "SIGTERM",
+        "exitCode": -2,
+        "ownedResourcesRemaining": 3
+      },
+      {
+        "stage": "cleanup",
+        "signal": "SIGINT",
+        "exitCode": -2,
+        "ownedResourcesRemaining": 3
+      }
+    ],
+    "beforeFixResidualsRemovedByOuterGuard": true,
+    "afterFix": [
+      {
+        "stage": "startup",
+        "signal": "SIGTERM",
+        "exitCode": -2,
+        "ownedResourcesRemaining": 0
+      },
+      {
+        "stage": "startup",
+        "signal": "SIGINT",
+        "exitCode": -2,
+        "ownedResourcesRemaining": 0
+      },
+      {
+        "stage": "cleanup",
+        "signal": "SIGTERM",
+        "exitCode": -2,
+        "ownedResourcesRemaining": 0
+      },
+      {
+        "stage": "cleanup",
+        "signal": "SIGINT",
+        "exitCode": -2,
+        "ownedResourcesRemaining": 0
+      }
+    ]
+  },
+  "independentReview": "prior teardown-interruption P2 reproduced and resolved; re-review found no actionable findings",
+  "offlineGuards": {
+    "tests": 54,
+    "passed": 54,
+    "failed": 0,
+    "exitCode": 0
+  },
+  "composeTests": {
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "exitCode": 0
+  },
+  "candidateDocumentationLinks": {
+    "checked": 164,
+    "broken": 0
+  },
+  "profileSha256": {
+    "packaged-v1.1-pins.json": "7106f7e41a6bc13feab8a0b51fccde9b47fefca2d63980d551ed929eac1c1a71",
+    "packaged-v1.1-runtime-compat-pins.json": "14c5a784a1f6d8c944f25570f1b0dda741831178348ad7052ecb7301529d2f0c"
+  },
+  "runtimeChanges": {
+    "nginxLocationsAdded": [
+      "/api/agent-conversations/v1/"
+    ],
+    "existingWebsocketAndStaticLocationsChanged": false,
+    "internalProxyAdded": false
+  },
+  "runningStackChanged": false,
+  "codexOrMediatorActivated": false,
+  "providerCalls": 0,
+  "databaseOrWorkerStateChanged": false,
+  "sourcePushedOrMerged": false,
+  "registryImagePublished": false,
+  "task9Accepted": false,
+  "imageOverrideSha256": "a30265e55a21c09116db25bf8bf39188085f673dde186361694213a9f44adb1f",
+  "remainingGates": [
+    "changed-image provider-isolated browser-window approval and execution",
+    "separately approved provider/live and isolation verification",
+    "aggregate Task 9 review"
+  ]
+}

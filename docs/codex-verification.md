@@ -1,5 +1,15 @@
 # Codex room-conversation verification
 
+Latest correction evidence — 2026-11-30: the approved public HTTP proxy passes
+seven actual nginx tests in the rebuilt image with no configuration override.
+Build source is `2106cbe`; immutable UI image is
+`sha256:685f3e5ab2af74be76a0855cf94e61e4d139b3fec9f085675d39aef46ce3b634`.
+The [local receipt](evidence/browser-api-routing-2026-11-30.json) records the
+original-image RED, baked-image GREEN, four signal-cleanup cases, 54 offline
+guards, five Compose tests and resolved review finding. No running-stack image
+was changed. Changed-image browser activation and provider/live acceptance remain
+separate; later documentation HEADs do not replace the recorded build source.
+
 ## Browser conversation HTTP proxy — 2026-11-30
 
 The approved [implementation amendment](../.ai/specs/how/implementation.md#approved-conversation-http-proxy-correction--2026-11-30)
