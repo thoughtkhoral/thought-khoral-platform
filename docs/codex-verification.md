@@ -29,6 +29,13 @@ real credential/runtime state. Failures and SIGTERM/SIGINT remove only owned
 containers/network. Initial original-image RED, candidate GREEN and both signal
 cleanup checks are retained before the local production rebuild.
 
+Use `scripts/tests/ui-conversation-proxy-interruption.py` with the same `--image`
+and optional `--config` to verify both signals during startup and normal cleanup.
+It delays only a real removal command to make teardown interruption repeatable,
+captures the child's exact ownership label and removes any residual owned
+resources even when reproducing a harness failure. Teardown defers signals until
+cleanup finishes and then fails the interrupted run.
+
 The UI rebuild uses the existing production Containerfile and exact unchanged
 UI source `29a940012adfeb796f59c5b89b00cab7a4d0df68`. Record the clean platform
 build commit and resulting image ID separately from later documentation HEADs.

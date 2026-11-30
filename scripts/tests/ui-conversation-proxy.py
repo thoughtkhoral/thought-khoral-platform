@@ -122,6 +122,19 @@ class ProxyFixture:
             connection.close()
 
     def cleanup(self):
+        pending = []
+        previous = {number: signal.getsignal(number) for number in [signal.SIGTERM, signal.SIGINT]}
+        for number in previous:
+            signal.signal(number, lambda received, _: pending.append(received))
+        try:
+            self._cleanup()
+        finally:
+            for number, handler in previous.items():
+                signal.signal(number, handler)
+        if pending:
+            raise KeyboardInterrupt(f'proxy cleanup completed after signal {pending[0]}')
+
+    def _cleanup(self):
         errors = []
         for name in [self.ui, self.backend]:
             present = engine('container', 'exists', name, check=False)

@@ -83,6 +83,9 @@ It verifies catalog/default/error/POST forwarding, existing WebSocket headers,
 static content and absence of internal-route forwarding. Retain the original
 image's failing result, candidate mounted-config success and rebuilt baked-image
 success. Cleanup must remove only label-verified owned resources on errors/signals.
+`scripts/tests/ui-conversation-proxy-interruption.py` verifies SIGTERM/SIGINT both
+during startup and during ordinary teardown. Teardown must defer interruption
+until every owned resource has been checked, then fail the interrupted run.
 Build only the UI production image from approved platform sources and unchanged
 UI commit `29a940012adfeb796f59c5b89b00cab7a4d0df68`; record its exact image ID.
 Preserve historical profile/image records. This approves local correction/tests
