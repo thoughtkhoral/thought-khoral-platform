@@ -4,6 +4,23 @@ The Pi overlay is `compose.pi.yaml`. It adds a namespace owner, EnMaaS
 proxy, SDK worker, and standalone mediator to the base Compose stack. The
 broker enables Pi for only the supplied fixture room and human UUIDs.
 
+## Verified implementation
+
+The platform candidate `783a5a3` packages the Pi worker, provider proxy and
+mediator. Its disposable checks verified IPv4 and IPv6 isolation, proxy
+shutdown, the workload token audience and baked Nginx forwarding. The separate
+two-human Safari fixture used signed synthetic tokens through Vite and a
+loopback mock. The standalone SDK worker verified one live EnMaaS turn for
+`rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4`. The full Compose browser
+test with Keycloak fixture identities and live EnMaaS remains open.
+
+| Local browser candidate | Verified image ID |
+| --- | --- |
+| `localhost/thought-khoral-workspace-ui:pi-room-browser` | `sha256:d734f9e15c730746050a05ba9431d16ffbd3c0bc18b10e4898ad28ed87c955a5` |
+| `localhost/thought-khoral-room-gateway:pi-room-browser` | `sha256:bd71ed221f2fba37871f84472893062835c1cd5a4b5ef8609aa396350868c504` |
+
+[Platform specification](../../.ai/specs/README.md#pi-room-text-turn-candidate)
+
 ## Deployment inputs
 
 - `THOUGHT_KHORAL_PLATFORM_ROOT` and `THOUGHT_KHORAL_PI_MEDIATOR_SOURCE` select
@@ -56,3 +73,25 @@ profile images.
 The runtime proof `scripts/smoke-pi-isolation.py` exercises the actual images
 using a disposable TLS endpoint. `scripts/smoke-pi-keycloak.py` verifies the
 client's token with a disposable realm.
+
+## Run the mock room fixture
+
+From the workspace root, use the Pi broker and mediator candidates. The runner
+uses the local Cargo cache, a disposable PostgreSQL container and a loopback
+provider. The HTTP-only fixture submits two fixture turns itself.
+
+```sh
+python3 -B .worktrees/pi-room-worker/scripts/smoke-pi-room.py \
+  --broker .worktrees/pi-room-broker \
+  --mediator .worktrees/pi-room-mediator
+```
+
+For the interactive browser variant, install the workspace UI dependencies in
+`.worktrees/pi-room-browser` first. Pass `--browser-ui` for that checkout,
+`--browser-done` for a new completion file, and `--browser-report` for a
+sanitized report path. The runner prints separate fixture URLs for Alice and
+Bob. Alice selects **Pi Agent** and sends `Public fixture turn 1`. Bob sends
+`@pi-agent Public fixture turn 2`. After both users see the two replies and
+replay survives reload, create the completion file at the printed path. The
+runner then verifies the two persisted replies, continuation context and
+exclusion canaries before cleanup.

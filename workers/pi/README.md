@@ -1,5 +1,7 @@
 # Pi room worker
 
+[Current packaged implementation and browser fixture](PLATFORM.md)
+
 The package pins Pi SDK 1.6.1 and validates the room text turn schema from
 ThoughtKhoral contracts commit `a6c7d00e876246b24141c3e35119ac62de09b0fc`.
 The container uses Node.js 24.15. Each accepted turn runs a fresh, text-only

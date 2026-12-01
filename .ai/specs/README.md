@@ -1,5 +1,19 @@
 # ThoughtKhoral platform specifications
 
+## Pi room text-turn candidate
+
+The local `pi-room-worker` candidate packages the Pi SDK worker, dedicated
+mediator and provider proxy in an opt-in Compose profile. Disposable checks
+verified runtime network isolation, browser API forwarding and the two-human
+mock. The platform candidate source is `783a5a3`.
+
+The overlay selects the pinned broker and UI images and enables the composer
+with a read-only marker. The proxy is the only Pi process that calls the
+pinned EnMaaS endpoint. Full Compose acceptance with Keycloak fixture
+identities and live EnMaaS remains the next Pi gate.
+[Pi operator guide](../../workers/pi/PLATFORM.md)
+[Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,

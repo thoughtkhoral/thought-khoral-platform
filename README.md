@@ -1,5 +1,13 @@
 # ThoughtKhoral local MVP platform
 
+## Implementation status
+
+This candidate adds the opt-in Pi Compose overlay, SDK worker and dedicated
+provider proxy. The isolated kernel and mock provider checks passed. Use the
+operator guide for the pinned images, fixture configuration and mock
+verification.
+[Pi operator guide](workers/pi/PLATFORM.md) · [Project specifications](.ai/specs/README.md#pi-room-text-turn-candidate) · [Documentation index](docs/README.md)
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
