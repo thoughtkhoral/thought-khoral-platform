@@ -3,7 +3,9 @@
 [Pi candidate scope and evidence](../.ai/specs/README.md#pi-room-text-turn-candidate)
 
 The candidate's operator guide describes profile inputs, image selection,
-the workload client, and the verification commands for the isolated mock.
+the workload client, and the isolated mock verification commands. The local
+packaged fixture passed two live EnMaaS turns with Keycloak and replay after
+reload. [Workspace acceptance record](https://github.com/thoughtkhoral/thought-khoral/blob/docs/task9-acceptance-resumption-20261130/.ai/specs/how/pi-room-integration-plan.md)
 [Pi operator guide](pi-local.md)
 
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
