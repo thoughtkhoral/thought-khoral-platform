@@ -10,9 +10,9 @@ The platform candidate `783a5a3` packages the Pi worker, provider proxy and
 mediator. Its disposable checks verified IPv4 and IPv6 isolation, proxy
 shutdown, the workload token audience and baked Nginx forwarding. The separate
 two-human Safari fixture used signed synthetic tokens through Vite and a
-loopback mock. The standalone SDK worker verified one live EnMaaS turn for
-`rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4`. The full Compose browser
-test with Keycloak fixture identities and live EnMaaS remains open.
+loopback mock. In the local packaged Compose fixture, two Keycloak users
+completed two live turns with `rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4`.
+Both browsers displayed the two shared replies before and after reload.
 
 | Local browser candidate | Verified image ID |
 | --- | --- |
@@ -66,8 +66,12 @@ The proxy accepts a bounded streaming POST for the pinned model, injects its
 provider credential, and calls `https://api.enmaas.devshift.net/v1/chat/completions`
 with certificate and hostname validation. Upstream redirects fail closed.
 Loss of proxy health or policy drift stops the namespace owner and its
-dependents. The mediator's private checkpoint and the worker's receipts use
-separate named volumes.
+dependents. The owner logs a fixed `pi_egress_shutdown reason=...` record for
+startup, forwarding, firewall checks, and proxy health failures. Before tearing
+down a failed disposable fixture, call `capture(project)` from
+`scripts/pi-fixture-diagnostics.py` to record the reason, service states, memory
+counters, and aggregate turn counts. The mediator's private checkpoint and the
+worker's receipts use separate named volumes.
 
 The provider network in the working overlay supports external HTTPS. Use a
 disposable internal provider network and synthetic tokens for preparation.

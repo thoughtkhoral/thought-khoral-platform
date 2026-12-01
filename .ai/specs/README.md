@@ -10,8 +10,12 @@ mock. The platform candidate source is `783a5a3`.
 
 The overlay selects the pinned broker and UI images and enables the composer
 with a read-only marker. The proxy is the only Pi process that calls the
-pinned EnMaaS endpoint. Full Compose acceptance with Keycloak fixture
-identities and live EnMaaS remains the next Pi gate.
+pinned EnMaaS endpoint. The local packaged profile passed two live EnMaaS
+turns with Keycloak fixture identities and replay after reload.
+The egress owner records fixed shutdown reason codes. A disposable fixture
+captures the code, container state, memory counters and aggregate turn counts
+before cleanup. A provider-blocked proxy stop verified the report without
+allocating a model turn.
 [Pi operator guide](../../docs/pi-local.md)
 [Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
 

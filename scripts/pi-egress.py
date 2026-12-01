@@ -9,6 +9,7 @@ from pathlib import Path
 import socket
 import struct
 import subprocess
+import sys
 import time
 
 WORKER_UID = "10001"
@@ -17,8 +18,12 @@ CHAIN = "THOUGHT_PI"
 MARKER = Path("/run/pi-policy-ready")
 
 
+class Shutdown(Exception):
+    """A fixed reason code safe to include in fixture logs."""
+
+
 def rule(binary, *args):
-    return subprocess.check_output([binary, "-w", *args], text=True)
+    return subprocess.check_output([binary, "-w", *args], text=True, stderr=subprocess.DEVNULL)
 
 
 def local_interface(address):
@@ -73,8 +78,12 @@ def install(binary, dns, internal=None):
 
 def verify_forwarding():
     for name in ("ipv4/ip_forward", "ipv6/conf/all/forwarding"):
-        if Path("/proc/sys/net", name).read_text().strip() != "0":
-            raise RuntimeError("unexpected Pi namespace forwarding")
+        try:
+            value = Path("/proc/sys/net", name).read_text().strip()
+        except OSError:
+            raise Shutdown("forwarding_check_failed") from None
+        if value != "0":
+            raise Shutdown("forwarding_enabled")
 
 
 def main():
@@ -94,26 +103,64 @@ def main():
     health = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(health)
     MARKER.touch()
+    monitor(policies, health.proxy_health)
+
+
+def monitor(policies, proxy_health):
+    try:
+        watch(policies, proxy_health)
+    except Shutdown:
+        raise
+    except Exception:
+        raise Shutdown("monitor_failed") from None
+
+
+def watch(policies, proxy_health):
     deadline = time.monotonic() + 45
     observed = False
     while True:
         verify_forwarding()
-        if any(rule(binary, "-S") != policy for binary, policy in policies.items()):
-            raise RuntimeError("Pi namespace policy drift")
+        for binary, family in (("iptables", "ipv4"), ("ip6tables", "ipv6")):
+            try:
+                policy = rule(binary, "-S")
+            except (OSError, subprocess.SubprocessError):
+                raise Shutdown(f"policy_query_failed_{family}") from None
+            if policy != policies[binary]:
+                raise Shutdown(f"policy_drift_{family}")
+        reason = "proxy_health_bad_status"
         try:
-            ready = health.proxy_health()
+            ready = proxy_health()
+        except TimeoutError:
+            ready = False
+            reason = "proxy_health_timeout"
         except OSError:
             ready = False
+            reason = "proxy_health_unreachable"
         if ready:
             observed = True
-        elif observed or time.monotonic() > deadline:
-            raise RuntimeError("Pi provider proxy unavailable")
+        elif observed:
+            raise Shutdown(reason)
+        elif time.monotonic() > deadline:
+            raise Shutdown("proxy_startup_timeout")
         time.sleep(0.5)
 
 
-if __name__ == "__main__":
+def run():
     try:
         main()
+    except Shutdown as error:
+        reason = str(error)
     except Exception:
+        reason = "startup_failed"
+    else:
+        return 0
+    try:
         MARKER.unlink(missing_ok=True)
-        raise SystemExit("Pi isolation unavailable; namespace stopping")
+    except OSError:
+        pass
+    print(f"pi_egress_shutdown reason={reason}", file=sys.stderr, flush=True)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(run())
