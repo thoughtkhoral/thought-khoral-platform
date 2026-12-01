@@ -62,10 +62,10 @@ def b64(data):
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
-def jwt(key, audience, subject, **claims):
+def jwt(key, audience, subject, lifespan=180, **claims):
     now = int(time.time())
     header = {"alg": "RS256", "kid": "pi-fixture"}
-    body = {"iss": ISSUER, "aud": audience, "sub": subject, "iat": now, "exp": now + 180, **claims}
+    body = {"iss": ISSUER, "aud": audience, "sub": subject, "iat": now, "exp": now + lifespan, **claims}
     payload = (b64(json.dumps(header).encode()) + "." + b64(json.dumps(body).encode())).encode()
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", str(key)], input=payload)
     return payload.decode() + "." + b64(signature)
@@ -105,6 +105,49 @@ def build(repo, target, *args):
         check=True, timeout=300, env={**os.environ, "CARGO_TARGET_DIR": str(target)},
     )
 
+
+
+def browser_config(path, ui, broker_url, origin, room, tokens):
+    # This host fixture issues synthetic tokens for the disposable broker.
+    # The application entry point and actual WebSocket protocol are unchanged.
+    bootstrap = (Path(__file__).resolve().parent.parent / "ui/thought-khoral-bootstrap.js").read_text()
+    authenticator = bootstrap.split("class AuthenticatedSocket", 1)[1].split("await finishAuthorizationCallback();", 1)[0]
+    inline = ("class AuthenticatedSocket" + authenticator + "\n"
+              + "const tokens = " + json.dumps(dict(zip(["alice", "bob"], tokens))) + ";\n"
+              + "const who = new URL(location.href).searchParams.get('fixture');\n"
+              + "if (!Object.hasOwn(tokens, who)) throw new Error('Unknown fixture participant');\n"
+              + "window.thoughtKhoralWorkspace = { roomId: " + json.dumps(room) + ", "
+              + "participantRole: 'human', piRoomTurns: true, getAccessToken: async () => tokens[who], "
+              + "createSocket: (url, token) => new AuthenticatedSocket(url, token) };\n"
+              + "await import('/src/main.tsx');")
+    config = f"""
+import base from {json.dumps(str(ui / "vite.config.ts"))};
+const fixture = {{
+  name: 'pi-room-browser-fixture',
+  transformIndexHtml: {{
+    order: 'pre',
+    handler(html) {{
+      return html.replace('<script type="module" src="/src/main.tsx"></script>',
+        {json.dumps('<script type="module">' + inline + '</script>')});
+    }}
+  }}
+}};
+export default {{
+  ...base,
+  root: {json.dumps(str(ui))},
+  plugins: [...base.plugins, fixture],
+  server: {{
+    host: '127.0.0.1',
+    port: {origin.rsplit(':',1)[-1]},
+    strictPort: true,
+    proxy: {{
+      '/ws': {{ target: {json.dumps(broker_url)}, ws: true }},
+      '/api/room-text-turns/v1': {{ target: {json.dumps(broker_url)} }}
+    }}
+  }}
+}};
+"""
+    path.write_text(config)
 
 def main(options):
     broker = options.broker.resolve(strict=True)
@@ -155,7 +198,9 @@ def main(options):
         modulus = run("openssl", "rsa", "-in", str(key), "-noout", "-modulus").split("=", 1)[1]
         jwks = {"keys": [{"kid": "pi-fixture", "kty": "RSA", "alg": "RS256", "use": "sig",
                           "n": b64(bytes.fromhex(modulus)), "e": "AQAB"}]}
-        actor_tokens = [jwt(key, BROWSER_AUDIENCE, actor, n2n_role="human") for actor in [alice, bob]]
+        actor_tokens = [jwt(key, BROWSER_AUDIENCE, actor, lifespan=600, n2n_role="human",
+                            name=display_name) for actor, display_name in [(alice, "Alice Human"), (bob, "Bob Human")]]
+        ui_origin = f"http://127.0.0.1:{new_port()}" if options.browser_ui else "http://127.0.0.1:8082"
 
         def launch(argv, name, environment=None):
             log = cleanup.enter_context((directory / f"{name}.log").open("wb"))
@@ -172,7 +217,7 @@ def main(options):
             "THOUGHT_KHORAL_OIDC_ISSUER": ISSUER,
             "THOUGHT_KHORAL_OIDC_AUDIENCE": BROWSER_AUDIENCE,
             "THOUGHT_KHORAL_OIDC_JWKS": json.dumps(jwks),
-            "THOUGHT_KHORAL_ALLOWED_ORIGINS": "http://127.0.0.1:8082",
+            "THOUGHT_KHORAL_ALLOWED_ORIGINS": ui_origin,
             "THOUGHT_KHORAL_PI_ROOM_ADMISSION_JSON": json.dumps({"roomId": room, "humanIds": [alice, bob]}),
         })
 
@@ -197,31 +242,53 @@ def main(options):
         stop_file = directory / "stop"
         fixture = directory / "mediator.json"
         json_file(fixture, {"broker": broker_url, "worker": f"http://127.0.0.1:{ready.read_text()}/",
-                            "workloadToken": jwt(key, WORKLOAD_AUDIENCE, "pi-fixture", azp=CLIENT),
+                            "workloadToken": jwt(key, WORKLOAD_AUDIENCE, "pi-fixture", lifespan=240, azp=CLIENT),
+                            "timeoutSeconds": 225 if options.browser_ui else 45,
                             "workerSecret": worker_secret, "stateDir": str(mediator_dir), "stop": str(stop_file)})
         mediator_run = launch(["cargo", "test", "--offline", "--lib", "--manifest-path", mediator / "Cargo.toml",
                                "pi_mediator::tests::run_platform_room_fixture", "--", "--ignored", "--exact"],
                               "mediator", {**os.environ, "CARGO_TARGET_DIR": str(mediator_target),
                                             "THOUGHT_KHORAL_PI_FIXTURE_FILE": str(fixture)})
-        api = broker_url + "api/room-text-turns/v1/"
-        for index, token in enumerate(actor_tokens, 1):
-            request = {"profileVersion": PROFILE, "agentId": AGENT, "requestId": str(uuid.uuid4()),
-                       "roomId": room, "delivery": "room", "text": f"Public fixture turn {index}"}
-            status, accepted = http(api + "turns", token, request)
-            assert status == 202, status
-            assert http(api + "turns", token, request) == (202, accepted)
-            task_path = api + f"rooms/{room}/tasks/{accepted['taskId']}"
+        if options.browser_ui:
+            ui = options.browser_ui.resolve(strict=True)
+            config = directory / "vite.pi-fixture.mjs"
+            browser_config(config, ui, broker_url, ui_origin, room, actor_tokens)
+            browser = launch(["node", ui / "node_modules/vite/bin/vite.js", "--config", config], "vite")
 
-            def completed():
-                status, view = http(task_path, actor_tokens[index % 2])
-                assert status == 200, status
-                assert view["state"] in ("reserved", "running", "completed"), view["state"]
-                return view if view["state"] == "completed" else None
+            def browser_ready():
+                if browser.poll() is not None:
+                    raise RuntimeError("Browser fixture UI could not start")
+                try:
+                    return opener.open(ui_origin, timeout=2).status == 200
+                except urllib.error.URLError:
+                    return False
 
-            view = wait_for(completed, 25)
-            assert sql(f"SELECT payload->>'text' FROM room_events WHERE event_id='{view['replyEventId']}'"
-                       f" AND room_id='{room}' AND actor_id='{AGENT}'") == f"Pi fixture reply {index}"
+            wait_for(browser_ready)
+            print(json.dumps({"alice": ui_origin + "/?fixture=alice", "bob": ui_origin + "/?fixture=bob",
+                              "room": room, "completionFile": str(options.browser_done)}), flush=True)
+            wait_for(options.browser_done.is_file, 210)
+            replies = sql(f"SELECT payload->>'text' FROM room_events WHERE room_id='{room}' "
+                          f"AND actor_id='{AGENT}' ORDER BY sequence").splitlines()
+            assert replies == ["Pi fixture reply 1", "Pi fixture reply 2"]
+        else:
+            api = broker_url + "api/room-text-turns/v1/"
+            for index, token in enumerate(actor_tokens, 1):
+                request = {"profileVersion": PROFILE, "agentId": AGENT, "requestId": str(uuid.uuid4()),
+                           "roomId": room, "delivery": "room", "text": f"Public fixture turn {index}"}
+                status, accepted = http(api + "turns", token, request)
+                assert status == 202, status
+                assert http(api + "turns", token, request) == (202, accepted)
+                task_path = api + f"rooms/{room}/tasks/{accepted['taskId']}"
 
+                def completed():
+                    status, view = http(task_path, actor_tokens[index % 2])
+                    assert status == 200, status
+                    assert view["state"] in ("reserved", "running", "completed"), view["state"]
+                    return view if view["state"] == "completed" else None
+
+                view = wait_for(completed, 25)
+                assert sql(f"SELECT payload->>'text' FROM room_events WHERE event_id='{view['replyEventId']}'"
+                           f" AND room_id='{room}' AND actor_id='{AGENT}'") == f"Pi fixture reply {index}"
         stop_file.touch()
         assert mediator_run.wait(timeout=10) == 0
         requests = [json.loads(line) for line in capture.read_text().splitlines()]
@@ -231,10 +298,13 @@ def main(options):
                 "number": index, "path": "/v1/chat/completions", "expectedModel": True,
                 "unauthenticatedLocalProxy": True, "noTools": True, "publicSeed": True,
                 "privateSeed": False, "crossRoomSeed": False, "sawPriorPiReply": index == 2,
-                "trigger": f"Public fixture turn {index}",
+                "trigger": ("@pi-agent " if options.browser_ui else "") + f"Public fixture turn {index}",
             }
         assert sql(f"SELECT count(*) FROM room_events WHERE room_id='{room}' AND actor_id='{AGENT}'") == "2"
         print("Pi room mock passed: two humans, two SDK turns, two persisted replies, private canaries excluded.")
+        if options.browser_ui and options.browser_report:
+            json_file(options.browser_report, {"browserFixture": True, "identity": "signed disposable fixture tokens",
+                                               "provider": "loopback mock", "requests": requests, "replies": 2})
 
 
 if __name__ == "__main__":
@@ -242,4 +312,12 @@ if __name__ == "__main__":
     for name in ["broker", "mediator"]:
         parser.add_argument("--" + name, type=Path, required=True)
         parser.add_argument("--" + name + "-target", type=Path)
-    main(parser.parse_args())
+    parser.add_argument("--browser-ui", type=Path)
+    parser.add_argument("--browser-done", type=Path)
+    parser.add_argument("--browser-report", type=Path)
+    options = parser.parse_args()
+    if bool(options.browser_ui) != bool(options.browser_done):
+        parser.error("--browser-ui and --browser-done must be supplied together")
+    if options.browser_done and options.browser_done.exists():
+        parser.error("browser completion file already exists")
+    main(options)

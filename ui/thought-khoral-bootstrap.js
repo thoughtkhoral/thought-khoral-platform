@@ -119,6 +119,15 @@ async function getAccessToken() {
   }
 }
 
+async function piRoomTurnsEnabled() {
+  try {
+    const response = await fetch('/pi-room-turns.json', { cache: 'no-store', redirect: 'error' });
+    return response.ok && (await response.json()).profileVersion === 'thought-khoral.room-text-turn.v1';
+  } catch {
+    return false;
+  }
+}
+
 class AuthenticatedSocket extends EventTarget {
   constructor(url, accessToken) {
     super();
@@ -171,6 +180,7 @@ const tokens = readTokens();
 const pageUrl = new URL(location.href);
 window.thoughtKhoralWorkspace = {
   conversationAdmission: await readConversationAdmission(),
+  piRoomTurns: await piRoomTurnsEnabled(),
   roomId: pageUrl.searchParams.get('room') ?? undefined,
   participantRole: tokens?.role ?? 'human',
   getAccessToken,

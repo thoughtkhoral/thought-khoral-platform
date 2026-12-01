@@ -5,6 +5,11 @@ services:
     environment:
       THOUGHT_KHORAL_PI_ROOM_ADMISSION_JSON: ${THOUGHT_KHORAL_PI_ROOM_ADMISSION_JSON:?fixture room and human admission are required}
 
+  thought-khoral-workspace-ui:
+    image: ${THOUGHT_KHORAL_PI_UI_IMAGE:?reviewed Pi workspace UI image is required}
+    volumes:
+      - ${THOUGHT_KHORAL_PLATFORM_ROOT:?absolute platform source path is required}/ui/pi-room-turns.json:/usr/share/nginx/html/pi-room-turns.json:ro
+
   thought-khoral-pi-egress:
     container_name: thought-khoral-pi-egress
     build:

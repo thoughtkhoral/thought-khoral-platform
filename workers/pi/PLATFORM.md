@@ -11,6 +11,9 @@ broker enables Pi for only the supplied fixture room and human UUIDs.
 - `THOUGHT_KHORAL_PI_BROKER_IMAGE` selects the reviewed broker image with the Pi
   routes. The database needs migration `0008_room_text_turns.sql`. For an
   initialized database, apply it through the explicit migration procedure.
+- `THOUGHT_KHORAL_PI_UI_IMAGE` selects the reviewed workspace UI image. The
+  overlay mounts `ui/pi-room-turns.json` read-only so the workspace checks the
+  broker for admission when a human enters a room.
 - `THOUGHT_KHORAL_PI_ROOM_ADMISSION_JSON` supplies `roomId` and `humanIds`.
 - The worker has address `10.109.90.2` on the internal `10.109.90.0/24` network
   by default. If it overlaps an existing network, set both
@@ -48,6 +51,8 @@ separate named volumes.
 The provider network in the working overlay supports external HTTPS. Use a
 disposable internal provider network and synthetic tokens for preparation.
 Render the overlay with `podman-compose -f compose.yaml -f compose.pi.yaml config`.
+Use the reviewed images with `up --no-build` after building the required
+profile images.
 The runtime proof `scripts/smoke-pi-isolation.py` exercises the actual images
 using a disposable TLS endpoint. `scripts/smoke-pi-keycloak.py` verifies the
 client's token with a disposable realm.
