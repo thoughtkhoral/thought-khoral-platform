@@ -1,5 +1,12 @@
 # ThoughtKhoral platform specifications
 
+## Current applicability
+
+Published compatibility sources remain anchored at `60ec83c`. This local
+checkout also carries `22bb139` for the gateway service-token lifespan. Pi
+overlay, SDK worker and proxy sources are on local branch `pi-room-worker`.
+[Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,

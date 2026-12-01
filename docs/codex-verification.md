@@ -1,5 +1,10 @@
 # Codex room-conversation verification
 
+The two-human provider-isolated v3 browser retry passed with zero Codex turns
+and verified base recovery. The live-turn matrix, aggregate Task 9 review and
+registry-image acceptance remain open.
+[Current workspace verification](https://github.com/thoughtkhoral/thought-khoral/blob/main/docs/codex-conversation-status.md)
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,

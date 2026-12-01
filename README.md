@@ -1,5 +1,13 @@
 # ThoughtKhoral local MVP platform
 
+## Implementation status
+
+The published compatibility baseline is `60ec83c`. This local checkout also
+includes `22bb139` for the gateway workload token lifetime. The
+provider-isolated Codex browser retry passed. The Pi Compose overlay and
+packaged worker are available on the local `pi-room-worker` candidate.
+[Project specifications](.ai/specs/README.md#current-applicability) · [Documentation index](docs/README.md)
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
