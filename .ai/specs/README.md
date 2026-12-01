@@ -3,8 +3,10 @@
 ## Current applicability
 
 Published compatibility sources remain anchored at `60ec83c`. This local
-checkout also carries `22bb139` for the gateway service-token lifespan. Pi
-overlay, SDK worker and proxy sources are on local branch `pi-room-worker`.
+checkout also carries `22bb139` for the gateway service-token lifespan. The
+Pi overlay and proxy are on `pi-room-worker`. The independent Pi project owns
+the SDK worker and its image build.
+[Pi agent repository](https://github.com/thoughtkhoral/thought-khoral-pi-agent)
 [Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
 
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over

@@ -4,8 +4,9 @@
 
 The published compatibility baseline is `60ec83c`. This local checkout also
 includes `22bb139` for the gateway workload token lifetime. The
-provider-isolated Codex browser retry passed. The Pi Compose overlay and
-packaged worker are available on the local `pi-room-worker` candidate.
+provider-isolated Codex browser retry passed. The `pi-room-worker` candidate
+composes a reviewed image built by the independent Pi agent project.
+[Pi agent repository](https://github.com/thoughtkhoral/thought-khoral-pi-agent)
 [Project specifications](.ai/specs/README.md#current-applicability) · [Documentation index](docs/README.md)
 
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
