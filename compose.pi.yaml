@@ -1,0 +1,141 @@
+# Opt-in Pi dependencies for the local Compose profile.
+services:
+  thought-khoral-room-gateway:
+    image: ${THOUGHT_KHORAL_PI_BROKER_IMAGE:?reviewed Pi broker image is required}
+    environment:
+      THOUGHT_KHORAL_PI_ROOM_ADMISSION_JSON: ${THOUGHT_KHORAL_PI_ROOM_ADMISSION_JSON:?fixture room and human admission are required}
+
+  thought-khoral-pi-egress:
+    container_name: thought-khoral-pi-egress
+    build:
+      context: ${THOUGHT_KHORAL_PLATFORM_ROOT:?absolute platform source path is required}
+      dockerfile: containers/pi-provider.Containerfile
+    image: localhost/thought-khoral-pi-provider:dev
+    entrypoint: ["python3", "-B", "/opt/pi/pi-egress.py"]
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp, /run]
+    sysctls:
+      net.ipv4.ip_forward: "0"
+      net.ipv6.conf.all.forwarding: "0"
+    environment:
+      THOUGHT_KHORAL_PI_WORKER_ADDRESS: ${THOUGHT_KHORAL_PI_WORKER_ADDRESS:-10.109.90.2}
+      THOUGHT_KHORAL_PI_INTERNAL_CIDR: ${THOUGHT_KHORAL_PI_INTERNAL_CIDR:-10.109.90.0/24}
+    networks:
+      thought-khoral-pi-internal:
+        ipv4_address: ${THOUGHT_KHORAL_PI_WORKER_ADDRESS:-10.109.90.2}
+        aliases: [thought-khoral-pi-agent]
+      thought-khoral-pi-provider: {}
+    healthcheck:
+      test: ["CMD", "test", "-f", "/run/pi-policy-ready"]
+      interval: 2s
+      timeout: 1s
+      retries: 20
+
+  thought-khoral-pi-provider-proxy:
+    image: localhost/thought-khoral-pi-provider:dev
+    depends_on:
+      thought-khoral-pi-egress:
+        condition: service_healthy
+    network_mode: service:thought-khoral-pi-egress
+    pid: container:thought-khoral-pi-egress
+    user: "10004:10004"
+    cap_drop: [ALL]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    secrets:
+      - source: thought-khoral-pi-provider
+        target: pi-provider
+        uid: "10004"
+        gid: "10004"
+        mode: "0400"
+    healthcheck:
+      test: ["CMD", "python3", "-B", "/opt/pi/pi-provider.py", "--health"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  thought-khoral-pi-agent:
+    build:
+      context: ${THOUGHT_KHORAL_PLATFORM_ROOT:?absolute platform source path is required}/workers/pi
+      dockerfile: ${THOUGHT_KHORAL_PLATFORM_ROOT:?absolute platform source path is required}/containers/pi-worker.Containerfile
+    image: localhost/thought-khoral-pi-agent:dev
+    depends_on:
+      thought-khoral-pi-provider-proxy:
+        condition: service_healthy
+    network_mode: service:thought-khoral-pi-egress
+    pid: container:thought-khoral-pi-egress
+    user: "10001:10001"
+    cap_drop: [ALL]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      THOUGHT_KHORAL_PI_WORKER_STATE_DIR: /var/lib/thought-khoral-pi-worker/state
+    secrets:
+      - source: thought-khoral-pi-invocation
+        target: pi-worker
+        uid: "10001"
+        gid: "10001"
+        mode: "0400"
+    volumes:
+      - thought-khoral-pi-worker-state:/var/lib/thought-khoral-pi-worker:U
+
+  thought-khoral-pi-mediator:
+    build:
+      context: ${THOUGHT_KHORAL_PI_MEDIATOR_SOURCE:?Pi mediator source path is required}
+      dockerfile: ${THOUGHT_KHORAL_PLATFORM_ROOT:?absolute platform source path is required}/containers/pi-mediator.Containerfile
+    image: localhost/thought-khoral-pi-mediator:dev
+    depends_on:
+      thought-khoral-room-gateway:
+        condition: service_healthy
+      thought-khoral-pi-agent:
+        condition: service_started
+    user: "10001:10001"
+    cap_drop: [ALL]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      - thought-khoral-agent-internal
+      - thought-khoral-pi-internal
+    environment:
+      THOUGHT_KHORAL_ROOM_GATEWAY_ORIGIN: http://thought-khoral-room-gateway:8080/
+      THOUGHT_KHORAL_KEYCLOAK_TOKEN_URL: http://thought-khoral-keycloak:8080/realms/thought-khoral/protocol/openid-connect/token
+      THOUGHT_KHORAL_PI_MEDIATOR_STATE_DIR: /var/lib/thought-khoral-pi-mediator/state
+    secrets:
+      - source: thought-khoral-pi-invocation
+        target: pi-worker
+        uid: "10001"
+        gid: "10001"
+        mode: "0400"
+      - source: thought-khoral-pi-workload
+        target: pi-workload
+        uid: "10001"
+        gid: "10001"
+        mode: "0400"
+    volumes:
+      - thought-khoral-pi-mediator-state:/var/lib/thought-khoral-pi-mediator:U
+
+networks:
+  thought-khoral-pi-internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${THOUGHT_KHORAL_PI_INTERNAL_CIDR:-10.109.90.0/24}
+  thought-khoral-pi-provider:
+    enable_ipv6: true
+
+volumes:
+  thought-khoral-pi-worker-state: {}
+  thought-khoral-pi-mediator-state: {}
+
+secrets:
+  thought-khoral-pi-invocation:
+    external: true
+  thought-khoral-pi-provider:
+    external: true
+  thought-khoral-pi-workload:
+    external: true
