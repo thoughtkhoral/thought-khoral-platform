@@ -3,9 +3,9 @@
 ## Implementation status
 
 This candidate adds the opt-in Pi Compose overlay, independently built SDK
-worker image and dedicated provider proxy. The local packaged fixture passed
-two live EnMaaS turns with Keycloak and replay after reload. The operator guide
-records the pinned images, fixture configuration and mock verification.
+worker image and dedicated provider proxy. Two Keycloak users completed live
+turns against a self-hosted model and replayed the replies after reload. The
+operator guide records the image pins, fixture configuration and mock test.
 [Pi operator guide](docs/pi-local.md) · [Project specifications](.ai/specs/README.md#pi-room-text-turn-candidate) · [Documentation index](docs/README.md)
 
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over

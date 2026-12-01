@@ -1,6 +1,6 @@
 # Opt-in Pi platform profile
 
-The Pi overlay is `compose.pi.yaml`. It adds a namespace owner, EnMaaS
+The Pi overlay is `compose.pi.yaml`. It adds a namespace owner, provider
 proxy, SDK worker, and standalone mediator to the base Compose stack. The
 broker enables Pi for only the supplied fixture room and human UUIDs.
 
@@ -11,8 +11,13 @@ mediator. Its disposable checks verified IPv4 and IPv6 isolation, proxy
 shutdown, the workload token audience and baked Nginx forwarding. The separate
 two-human Safari fixture used signed synthetic tokens through Vite and a
 loopback mock. In the local packaged Compose fixture, two Keycloak users
-completed two live turns with `rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4`.
+completed two live turns against a self-hosted model.
 Both browsers displayed the two shared replies before and after reload.
+
+The verified live images pin a private endpoint and model. For your own
+compatible Chat Completions endpoint, the proxy image needs your endpoint pin
+and both the worker and proxy images need the same model pin. The loopback
+mock below provides a local verification path without a live provider.
 
 | Local browser candidate | Verified image ID |
 | --- | --- |
@@ -49,7 +54,7 @@ broker audience and uses a 240-second access-token lifespan.
 
 Create two other native Podman secrets using protected local inputs.
 `thought-khoral-pi-invocation` is the shared worker bearer for the mediator
-and worker. `thought-khoral-pi-provider` is the EnMaaS bearer for the proxy.
+and worker. `thought-khoral-pi-provider` is the provider bearer for the proxy.
 The Compose long syntax sets owner and mode on each mount. Keep each secret's
 contents distinct and outside the checkout.
 
@@ -63,7 +68,7 @@ HTTPS or use the namespace's configured resolvers. IPv4 and IPv6 forwarding
 are disabled and the owner verifies both filter tables while it runs.
 
 The proxy accepts a bounded streaming POST for the pinned model, injects its
-provider credential, and calls `https://api.enmaas.devshift.net/v1/chat/completions`
+provider credential, and calls the pinned HTTPS Chat Completions endpoint
 with certificate and hostname validation. Upstream redirects fail closed.
 Loss of proxy health or policy drift stops the namespace owner and its
 dependents. The owner logs a fixed `pi_egress_shutdown reason=...` record for

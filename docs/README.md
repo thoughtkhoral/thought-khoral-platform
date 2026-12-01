@@ -4,7 +4,7 @@
 
 The candidate's operator guide describes profile inputs, image selection,
 the workload client, and the isolated mock verification commands. The local
-packaged fixture passed two live EnMaaS turns with Keycloak and replay after
+packaged fixture passed two live turns against a self-hosted model with Keycloak and replay after
 reload. [Workspace acceptance record](https://github.com/thoughtkhoral/thought-khoral/blob/docs/task9-acceptance-resumption-20261130/.ai/specs/how/pi-room-integration-plan.md)
 [Pi operator guide](pi-local.md)
 

@@ -10,8 +10,8 @@ mock. The platform candidate source is `783a5a3`.
 
 The overlay selects the pinned broker and UI images and enables the composer
 with a read-only marker. The proxy is the only Pi process that calls the
-pinned EnMaaS endpoint. The local packaged profile passed two live EnMaaS
-turns with Keycloak fixture identities and replay after reload.
+pinned self-hosted model endpoint. The local packaged profile passed two live turns
+against a self-hosted model with Keycloak fixture identities and replay after reload.
 The egress owner records fixed shutdown reason codes. A disposable fixture
 captures the code, container state, memory counters and aggregate turn counts
 before cleanup. A provider-blocked proxy stop verified the report without
