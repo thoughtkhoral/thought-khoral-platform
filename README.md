@@ -228,6 +228,13 @@ After each terminal result, it continues observing the task for two seconds
 (eight local polling intervals) and rejects any post-terminal lifecycle event,
 including a delayed second success.
 
+The local gateway client requests a 240-second access-token lifespan. Keycloak
+can cross a second boundary between setting the issued-at and expiry claims.
+The room gateway enforces a 300-second maximum on the signed claim difference.
+For an existing dev realm, update the access-token lifespan on the
+`thought-khoral-agent-gateway` client to four minutes. Startup realm import
+only initializes a new realm.
+
 `agent-gateway-client-dev-only` is the disposable local Keycloak client
 credential; `reference-agent-inbound-dev-only` is the distinct local A2A
 inbound bearer secret. The reference-agent receives only the latter, so it
