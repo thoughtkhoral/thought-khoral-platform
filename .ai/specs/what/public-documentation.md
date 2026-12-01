@@ -21,7 +21,7 @@ apply. Documentation cannot approve implementation, publication or activation.
 | [Project documentation index](../../../docs/README.md) | Local documentation entrypoint mapping maintained pages to their governing specs and checkout applicability. |
 | [Local operation and isolation](../../../docs/codex-local.md) | Opt-in packaging, private state/credentials, admission and network boundary. |
 | [Conversation verification](../../../docs/codex-verification.md) | Historical fake/candidate modes, prepared profile applicability and gated live procedure. |
-| [Pi operator guide](../../../workers/pi/PLATFORM.md) | Local candidate images, overlay inputs, Keycloak client, recipient-scoped secrets and mock verification. |
+| [Pi operator guide](../../../docs/pi-local.md) | Independent worker image, overlay inputs, Keycloak client, recipient-scoped secrets and mock verification. |
 
 ## Acceptance criteria
 

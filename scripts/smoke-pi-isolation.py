@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Run the real Pi kernel policy, proxy and worker against isolated TLS fixtures."""
+import argparse
 import ipaddress
 import json
 from contextlib import ExitStack
@@ -11,7 +12,6 @@ import time
 import uuid
 
 PROXY = "localhost/thought-khoral-pi-provider:dev"
-WORKER = "localhost/thought-khoral-pi-agent:dev"
 MEDIATOR = "localhost/thought-khoral-pi-mediator:dev"
 HOST = "api.enmaas.devshift.net"
 PROVIDER_KEY = "pi-fixture-provider-credential"
@@ -134,7 +134,7 @@ def succeeds(*args):
     return subprocess.run(args, capture_output=True, timeout=5).returncode == 0
 
 
-def main():
+def main(worker_image):
     nonce = uuid.uuid4().hex[:8]
     project = f"tk-pi-net-{nonce}"
     names = run("podman", "network", "ls", "--format", "{{.Name}}").splitlines()
@@ -232,7 +232,7 @@ def main():
         worker = container("-worker", *namespace, "--tmpfs", "/tmp",
                            "--volume", state + ":/var/lib/thought-khoral-pi-worker:U",
                            "-e", "THOUGHT_KHORAL_PI_WORKER_STATE_DIR=/var/lib/thought-khoral-pi-worker/state",
-                           *mount(invocation_secret, "pi-worker", 10001), WORKER)
+                           *mount(invocation_secret, "pi-worker", 10001), worker_image)
         worker_health = "fetch('http://127.0.0.1:3128/health').then(x=>process.exit(x.status===200?0:1)).catch(()=>process.exit(1))"
         wait_for(lambda: succeeds("podman", "exec", worker, "node", "-e", worker_health))
         run("podman", "exec", proxy, "python3", "-B", "-c", CHECK_SECRET_MOUNTS, "pi-provider")
@@ -258,4 +258,6 @@ if (list.join(',') !== 'pi-worker' || st.uid !== process.getuid() || (st.mode & 
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--worker-image", required=True, help="reviewed standalone Pi worker image")
+    main(parser.parse_args().worker_image)

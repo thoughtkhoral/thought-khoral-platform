@@ -24,7 +24,6 @@ AGENT = "74686f75-6768-746b-686f-72616c000005"
 PROFILE = "thought-khoral.room-text-turn.v1"
 POSTGRES = "docker.io/pgvector/pgvector:0.8.1-pg17-trixie"
 PASSWORD = "pi-room-disposable-fixture"
-WORKER = Path(__file__).resolve().parent.parent / "workers/pi"
 
 
 def run(*argv, **kwargs):
@@ -152,6 +151,7 @@ export default {{
 def main(options):
     broker = options.broker.resolve(strict=True)
     mediator = options.mediator.resolve(strict=True)
+    worker_fixture = (options.worker / "fixtures/room-mock.mjs").resolve(strict=True)
     broker_target = (options.broker_target or broker / "target").resolve()
     mediator_target = (options.mediator_target or mediator / "target").resolve()
     build(broker, broker_target, "build", "--bin", "thought-khoral-room-gateway")
@@ -237,7 +237,7 @@ def main(options):
         worker_config = directory / "worker.json"
         json_file(worker_config, {"stateDirectory": str(worker_dir), "workerSecret": worker_secret,
                                    "capture": str(capture), "ready": str(ready)})
-        launch(["node", WORKER / "fixtures/room-mock.mjs", worker_config], "worker")
+        launch(["node", worker_fixture, worker_config], "worker")
         wait_for(ready.is_file)
         stop_file = directory / "stop"
         fixture = directory / "mediator.json"
@@ -312,6 +312,7 @@ if __name__ == "__main__":
     for name in ["broker", "mediator"]:
         parser.add_argument("--" + name, type=Path, required=True)
         parser.add_argument("--" + name + "-target", type=Path)
+    parser.add_argument("--worker", type=Path, required=True, help="standalone Pi agent checkout")
     parser.add_argument("--browser-ui", type=Path)
     parser.add_argument("--browser-done", type=Path)
     parser.add_argument("--browser-report", type=Path)

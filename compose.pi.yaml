@@ -64,10 +64,7 @@ services:
       retries: 15
 
   thought-khoral-pi-agent:
-    build:
-      context: ${THOUGHT_KHORAL_PLATFORM_ROOT:?absolute platform source path is required}/workers/pi
-      dockerfile: ${THOUGHT_KHORAL_PLATFORM_ROOT:?absolute platform source path is required}/containers/pi-worker.Containerfile
-    image: localhost/thought-khoral-pi-agent:dev
+    image: ${THOUGHT_KHORAL_PI_WORKER_IMAGE:?reviewed standalone Pi worker image is required}
     depends_on:
       thought-khoral-pi-provider-proxy:
         condition: service_healthy

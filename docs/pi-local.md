@@ -19,7 +19,7 @@ test with Keycloak fixture identities and live EnMaaS remains open.
 | `localhost/thought-khoral-workspace-ui:pi-room-browser` | `sha256:d734f9e15c730746050a05ba9431d16ffbd3c0bc18b10e4898ad28ed87c955a5` |
 | `localhost/thought-khoral-room-gateway:pi-room-browser` | `sha256:bd71ed221f2fba37871f84472893062835c1cd5a4b5ef8609aa396350868c504` |
 
-[Platform specification](../../.ai/specs/README.md#pi-room-text-turn-candidate)
+[Platform specification](../.ai/specs/README.md#pi-room-text-turn-candidate)
 
 ## Deployment inputs
 
@@ -31,13 +31,17 @@ test with Keycloak fixture identities and live EnMaaS remains open.
 - `THOUGHT_KHORAL_PI_UI_IMAGE` selects the reviewed workspace UI image. The
   overlay mounts `ui/pi-room-turns.json` read-only so the workspace checks the
   broker for admission when a human enters a room.
+- `THOUGHT_KHORAL_PI_WORKER_IMAGE` selects the reviewed standalone worker
+  image. Build it from the `thought-khoral-pi-agent` checkout and supply its
+  immutable image ID or registry digest. The platform pulls together the
+  supplied image, state volume, invocation secret and network namespace.
 - `THOUGHT_KHORAL_PI_ROOM_ADMISSION_JSON` supplies `roomId` and `humanIds`.
 - The worker has address `10.109.90.2` on the internal `10.109.90.0/24` network
   by default. If it overlaps an existing network, set both
   `THOUGHT_KHORAL_PI_INTERNAL_CIDR` and `THOUGHT_KHORAL_PI_WORKER_ADDRESS`
   to the reviewed replacement.
 
-Import [the Pi client template](../../keycloak/pi-mediator-client.json) into the
+Import [the Pi client template](../keycloak/pi-mediator-client.json) into the
 development Keycloak realm using an authenticated administrator. Import it as
 a separate confidential service client. Load its generated credential into the
 native Podman secret `thought-khoral-pi-workload`. The template grants the Pi
@@ -70,20 +74,23 @@ disposable internal provider network and synthetic tokens for preparation.
 Render the overlay with `podman-compose -f compose.yaml -f compose.pi.yaml config`.
 Use the reviewed images with `up --no-build` after building the required
 profile images.
-The runtime proof `scripts/smoke-pi-isolation.py` exercises the actual images
-using a disposable TLS endpoint. `scripts/smoke-pi-keycloak.py` verifies the
-client's token with a disposable realm.
+Run `python3 -B scripts/smoke-pi-isolation.py --worker-image "$THOUGHT_KHORAL_PI_WORKER_IMAGE"`
+to exercise the standalone image with the platform proxy and a disposable TLS
+endpoint. `scripts/smoke-pi-keycloak.py` verifies the client's token with a
+disposable realm.
 
 ## Run the mock room fixture
 
-From the workspace root, use the Pi broker and mediator candidates. The runner
+From the workspace root, use the Pi broker and mediator candidates and the
+standalone worker checkout with its Node dependencies installed. The runner
 uses the local Cargo cache, a disposable PostgreSQL container and a loopback
 provider. The HTTP-only fixture submits two fixture turns itself.
 
 ```sh
 python3 -B .worktrees/pi-room-worker/scripts/smoke-pi-room.py \
   --broker .worktrees/pi-room-broker \
-  --mediator .worktrees/pi-room-mediator
+  --mediator .worktrees/pi-room-mediator \
+  --worker thought-khoral-pi-agent
 ```
 
 For the interactive browser variant, install the workspace UI dependencies in

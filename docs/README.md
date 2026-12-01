@@ -4,7 +4,7 @@
 
 The candidate's operator guide describes profile inputs, image selection,
 the workload client, and the verification commands for the isolated mock.
-[Pi operator guide](../workers/pi/PLATFORM.md)
+[Pi operator guide](pi-local.md)
 
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
