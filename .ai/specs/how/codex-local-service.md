@@ -1,5 +1,18 @@
 # Codex Local Service — implementation design
 
+## Approved browser HTTP routing correction — 2026-11-30
+
+The approved root
+[routing proposal](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/task9-browser-api-routing-proposal-2026-11-30.md)
+and local [implementation amendment](implementation.md#approved-conversation-http-proxy-correction--2026-11-30)
+require a same-origin nginx proxy for the existing public conversation HTTP
+prefix. The bootstrap/client uses the UI origin; falling back to HTML for
+models/defaults is a packaging defect, not an account/admission error.
+Preserve broker-owned bearer authorization, admission and existing paths.
+No worker, contract, UI-component source, model policy or provider scope changes.
+The actual nginx regression and UI-only baked-image rebuild precede new exact
+image/browser-window review. Existing P1/B1–B4 and provider/live gates stay open.
+
 ## Current workspace state — 2026-11-20
 
 The exact packaged-v1.1 acceptance profile is implemented and reviewed at local source `996e1887234b8958a315279aa3d5aa194a7fad52`. Profile SHA-256 is `7106f7e41a6bc13feab8a0b51fccde9b47fefca2d63980d551ed929eac1c1a71`. Forty-six profile/historical-guard tests and actual credential-free image/source preflight passed. The verified local ARM64 image passed ten package/startup probes and byte-identical native capture; this is not full packaged-stack/private-DNS/browser/live acceptance.

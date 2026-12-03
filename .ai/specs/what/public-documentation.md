@@ -25,11 +25,11 @@ apply. Documentation cannot approve implementation, publication or activation.
 
 ## Acceptance criteria
 
-- Map the Pi overlay and operator guide on the Pi candidate. Record pinned
+- Map the opt-in Pi overlay and operator guide. Record pinned
   images, recipient-specific credentials, migration and identity
   prerequisites, and which tests used a mock provider versus the configured
-  self-hosted model endpoint. Link the local Task 4 acceptance record from the candidate
-  documentation and retain its exact source and image attribution.
+  self-hosted model endpoint. Link the local Task 4 acceptance record and
+  retain its exact source and image attribution.
 - Update applicable documentation specs and accepted evidence first, then
   maintain these authored Markdown pages. CI validates; it does not generate
   prose or rewrite specifications.

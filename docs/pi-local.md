@@ -90,20 +90,20 @@ disposable realm.
 
 ## Run the mock room fixture
 
-From the workspace root, use the Pi broker and mediator candidates and the
+From the workspace root, use the broker and mediator repositories and the
 standalone worker checkout with its Node dependencies installed. The runner
 uses the local Cargo cache, a disposable PostgreSQL container and a loopback
 provider. The HTTP-only fixture submits two fixture turns itself.
 
 ```sh
-python3 -B .worktrees/pi-room-worker/scripts/smoke-pi-room.py \
-  --broker .worktrees/pi-room-broker \
-  --mediator .worktrees/pi-room-mediator \
+python3 -B thought-khoral-platform/scripts/smoke-pi-room.py \
+  --broker thought-khoral-room-gateway \
+  --mediator thought-khoral-agent-gateway \
   --worker thought-khoral-pi-agent
 ```
 
 For the interactive browser variant, install the workspace UI dependencies in
-`.worktrees/pi-room-browser` first. Pass `--browser-ui` for that checkout,
+`thought-khoral-workspace-ui` first. Pass `--browser-ui` for that checkout,
 `--browser-done` for a new completion file, and `--browser-report` for a
 sanitized report path. The runner prints separate fixture URLs for Alice and
 Bob. Alice selects **Pi Agent** and sends `Public fixture turn 1`. Bob sends

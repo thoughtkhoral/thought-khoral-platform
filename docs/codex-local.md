@@ -1,5 +1,10 @@
 # Opt-in local Codex packaging
 
+Published compatibility source `60ec83c` and the later provider-isolated v3
+browser retry are recorded in the workspace. The retry verified two fixture
+humans, zero Codex turns and base recovery. Use the live matrix for remaining
+Codex acceptance. [Workspace status](https://github.com/thoughtkhoral/thought-khoral/blob/main/docs/codex-conversation-status.md)
+
 ## Current workspace context — 2026-11-20
 
 The exact packaged-v1.1 acceptance profile is implemented and reviewed at local source `996e1887234b8958a315279aa3d5aa194a7fad52`. Profile SHA-256 is `7106f7e41a6bc13feab8a0b51fccde9b47fefca2d63980d551ed929eac1c1a71`. Forty-six profile/historical-guard tests and actual credential-free image/source preflight passed. The verified local ARM64 image passed ten package/startup probes and byte-identical native capture; this is not full packaged-stack/private-DNS/browser/live acceptance.
