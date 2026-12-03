@@ -1,14 +1,20 @@
 # Codex room-conversation verification
 
-Latest correction evidence — 2026-11-30: the approved public HTTP proxy passes
+The two-human provider-isolated v3 browser retry passed with zero Codex turns
+and verified base recovery. The live-turn matrix, aggregate Task 9 review and
+registry-image acceptance remain open.
+[Current workspace verification](https://github.com/thoughtkhoral/thought-khoral/blob/main/docs/codex-conversation-status.md)
+
+Package verification on November 30 covered the approved public HTTP proxy with
 seven actual nginx tests in the rebuilt image with no configuration override.
 Build source is `2106cbe`; immutable UI image is
 `sha256:685f3e5ab2af74be76a0855cf94e61e4d139b3fec9f085675d39aef46ce3b634`.
 The [local receipt](evidence/browser-api-routing-2026-11-30.json) records the
 original-image RED, baked-image GREEN, four signal-cleanup cases, 54 offline
 guards, five Compose tests and resolved review finding. No running-stack image
-was changed. Changed-image browser activation and provider/live acceptance remain
-separate; later documentation HEADs do not replace the recorded build source.
+was changed during package verification. The December 1 retry used the rebuilt
+image for the provider-isolated browser checks. The recorded build source is
+immutable.
 
 ## Browser conversation HTTP proxy — 2026-11-30
 
@@ -54,17 +60,15 @@ This package regression is provider-free; actual admitted-stack browser and
 provider/live acceptance remain separate gates. Do not replace the running UI
 image or configuration during these checks.
 
-Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
+Timed readiness checkpoint — 2026-11-25: provider-isolated testing passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
 with zero conversation/recovery work and no provider calls. The
-[owning operational checkpoint](../.ai/specs/how/task9-runtime-compatibility.md) preserves exact scope. Source
-integration/publication and browser/provider/Task 9 acceptance remain open.
-Earlier timed-pending checkpoints below retain their dated historical scope.
+[owning operational checkpoint](../.ai/specs/how/task9-runtime-compatibility.md) preserves the scope and outstanding gates at that checkpoint.
 
-Latest operational checkpoint — 2026-11-25: all eleven corrected images and
+Earlier operational checkpoint — 2026-11-25: all eleven corrected images and
 authenticated model/default reads passed on internal-only Codex networking.
-The bounded eleven-minute observation remains unverified. Codex and mediator
+The bounded eleven-minute observation was still pending at that point. Codex and mediator
 are off; seven base services are healthy, with no conversation allocations or
 model/provider calls. The [owning execution checkpoint](../.ai/specs/how/task9-runtime-compatibility.md)
 distinguishes these subchecks from full acceptance. A new observation window

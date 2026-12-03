@@ -1,5 +1,14 @@
 # ThoughtKhoral local MVP platform
 
+## Implementation status
+
+The published compatibility baseline is `60ec83c`. This local checkout also
+includes `22bb139` for the gateway workload token lifetime. The
+provider-isolated Codex browser retry passed. The `pi-room-worker` candidate
+composes a reviewed image built by the independent Pi agent project.
+[Pi agent repository](https://github.com/thoughtkhoral/thought-khoral-pi-agent)
+[Project specifications](.ai/specs/README.md#current-applicability) · [Documentation index](docs/README.md)
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
@@ -227,6 +236,13 @@ targeted message and verifies that the authorized Alice packet excludes it.
 After each terminal result, it continues observing the task for two seconds
 (eight local polling intervals) and rejects any post-terminal lifecycle event,
 including a delayed second success.
+
+The local gateway client requests a 240-second access-token lifespan. Keycloak
+can cross a second boundary between setting the issued-at and expiry claims.
+The room gateway enforces a 300-second maximum on the signed claim difference.
+For an existing dev realm, update the access-token lifespan on the
+`thought-khoral-agent-gateway` client to four minutes. Startup realm import
+only initializes a new realm.
 
 `agent-gateway-client-dev-only` is the disposable local Keycloak client
 credential; `reference-agent-inbound-dev-only` is the distinct local A2A

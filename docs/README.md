@@ -1,5 +1,7 @@
 # Platform documentation
 
+[Current project applicability](../.ai/specs/README.md#current-applicability)
+
 Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
