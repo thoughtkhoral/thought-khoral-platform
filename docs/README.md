@@ -1,18 +1,22 @@
 # Platform documentation
 
-[Current project applicability](../.ai/specs/README.md#current-applicability)
+[Current project applicability](../.ai/specs/README.md#current-applicability) · [Pi candidate scope and evidence](../.ai/specs/README.md#pi-room-text-turn-candidate)
 
-Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
+The Pi operator guide describes profile inputs, image selection, the workload
+client and the isolated mock verification commands. The local packaged
+fixture passed two live turns against a self-hosted model with Keycloak and
+replay after reload.
+[Workspace acceptance record](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/pi-room-integration-plan.md#accepted-live-fixture-on-december-1-2026) · [Pi operator guide](pi-local.md)
+
+Timed readiness checkpoint — 2026-11-25: provider-isolated testing passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
 with zero conversation/recovery work and no provider calls. The
-[owning operational checkpoint](../.ai/specs/how/task9-runtime-compatibility.md) preserves exact scope. Source
-integration/publication and browser/provider/Task 9 acceptance remain open.
-Earlier timed-pending checkpoints below retain their dated historical scope.
+[owning operational checkpoint](../.ai/specs/how/task9-runtime-compatibility.md) preserves the scope and outstanding gates at that checkpoint.
 
-Latest operational checkpoint — 2026-11-25: all eleven corrected images and
+Earlier operational checkpoint — 2026-11-25: all eleven corrected images and
 authenticated model/default reads passed on internal-only Codex networking.
-The bounded eleven-minute observation remains unverified. Codex and mediator
+The bounded eleven-minute observation was still pending at that point. Codex and mediator
 are off; seven base services are healthy, with no conversation allocations or
 model/provider calls. The [owning execution checkpoint](../.ai/specs/how/task9-runtime-compatibility.md)
 distinguishes these subchecks from full acceptance. A new observation window

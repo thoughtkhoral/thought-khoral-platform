@@ -2,10 +2,10 @@
 
 ## Current applicability
 
-Published compatibility sources remain anchored at `60ec83c`. This local
-checkout also carries `22bb139` for the gateway service-token lifespan. The
-Pi overlay and proxy are on `pi-room-worker`. The independent Pi project owns
-the SDK worker and its image build.
+Published compatibility sources remain anchored at `60ec83c`. The platform
+includes `22bb139` for the gateway service-token lifespan and the opt-in
+Pi overlay and proxy. The independent Pi project owns the SDK worker and
+its image build.
 [Pi agent repository](https://github.com/thoughtkhoral/thought-khoral-pi-agent)
 [Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
 
@@ -15,6 +15,23 @@ under the [Codex design amendment](how/codex-local-service.md#approved-browser-h
 The December 1 provider-isolated retry passed with two fixture humans. The
 live-turn matrix and aggregate Task 9 acceptance remain open.
 [Platform verification](../../docs/codex-verification.md)
+
+## Pi room text-turn candidate
+
+The Pi overlay composes the independently built SDK worker with a dedicated
+mediator and provider proxy. Disposable checks on the original
+platform-bundled candidate `783a5a3` verified runtime network isolation,
+browser API forwarding and the two-human mock.
+
+The overlay selects the pinned broker and UI images and enables the composer
+with a read-only marker. The proxy is the only Pi process that calls the
+pinned self-hosted model endpoint. The local packaged profile passed two live
+turns against a self-hosted model with Keycloak fixture identities and replay
+after reload. The egress owner records fixed shutdown reason codes. A disposable
+fixture captures the code, container state, memory counters and aggregate turn
+counts before cleanup. A provider-blocked proxy stop verified the report
+without allocating a model turn.
+[Pi operator guide](../../docs/pi-local.md)
 
 Timed readiness checkpoint — 2026-11-25: provider-isolated testing passed over
 662.743 seconds with 22 samples and two-human catalog/default reads

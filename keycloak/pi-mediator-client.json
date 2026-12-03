@@ -1,0 +1,27 @@
+{
+  "clientId": "thought-khoral-pi-mediator",
+  "name": "ThoughtKhoral Pi mediator fixture workload",
+  "enabled": true,
+  "publicClient": false,
+  "clientAuthenticatorType": "client-secret",
+  "standardFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": true,
+  "protocol": "openid-connect",
+  "attributes": {
+    "access.token.lifespan": "240"
+  },
+  "protocolMappers": [
+    {
+      "name": "Pi broker audience",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "consentRequired": false,
+      "config": {
+        "included.custom.audience": "thought-khoral-pi-room-broker",
+        "id.token.claim": "false",
+        "access.token.claim": "true"
+      }
+    }
+  ]
+}

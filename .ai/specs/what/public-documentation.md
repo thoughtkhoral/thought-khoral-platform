@@ -21,13 +21,15 @@ apply. Documentation cannot approve implementation, publication or activation.
 | [Project documentation index](../../../docs/README.md) | Local documentation entrypoint mapping maintained pages to their governing specs and checkout applicability. |
 | [Local operation and isolation](../../../docs/codex-local.md) | Opt-in packaging, private state/credentials, admission and network boundary. |
 | [Conversation verification](../../../docs/codex-verification.md) | Historical fake/candidate modes, prepared profile applicability and gated live procedure. |
+| [Pi operator guide](../../../docs/pi-local.md) | Independent worker image, overlay inputs, Keycloak client, recipient-scoped secrets and mock verification. |
 
 ## Acceptance criteria
 
-- Map the Pi overlay and operator guide on the Pi candidate. Record pinned
+- Map the opt-in Pi overlay and operator guide. Record pinned
   images, recipient-specific credentials, migration and identity
   prerequisites, and which tests used a mock provider versus the configured
-  self-hosted model endpoint.
+  self-hosted model endpoint. Link the local Task 4 acceptance record and
+  retain its exact source and image attribution.
 - Update applicable documentation specs and accepted evidence first, then
   maintain these authored Markdown pages. CI validates; it does not generate
   prose or rewrite specifications.
