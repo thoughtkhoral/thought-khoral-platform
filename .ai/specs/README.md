@@ -9,17 +9,22 @@ the SDK worker and its image build.
 [Pi agent repository](https://github.com/thoughtkhoral/thought-khoral-pi-agent)
 [Workspace source and acceptance map](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/workspace-state.md)
 
-Latest checkpoint — 2026-11-25: provider-isolated timed readiness passed over
+The November 30 [browser API routing proposal](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/how/task9-browser-api-routing-proposal-2026-11-30.md)
+covers the [nginx correction and package verification](how/implementation.md#approved-conversation-http-proxy-correction--2026-11-30)
+under the [Codex design amendment](how/codex-local-service.md#approved-browser-http-routing-correction--2026-11-30).
+The December 1 provider-isolated retry passed with two fixture humans. The
+live-turn matrix and aggregate Task 9 acceptance remain open.
+[Platform verification](../../docs/codex-verification.md)
+
+Timed readiness checkpoint — 2026-11-25: provider-isolated testing passed over
 662.743 seconds with 22 samples and two-human catalog/default reads
 before and after. Codex/mediator were then stopped; seven base services are healthy,
 with zero conversation/recovery work and no provider calls. The
-[owning operational checkpoint](how/task9-runtime-compatibility.md) preserves exact scope. Source
-integration/publication and browser/provider/Task 9 acceptance remain open.
-Earlier timed-pending checkpoints below retain their dated historical scope.
+[owning operational checkpoint](how/task9-runtime-compatibility.md) preserves the scope and outstanding gates at that checkpoint.
 
-Latest operational checkpoint — 2026-11-25: all eleven corrected images and
+Earlier operational checkpoint — 2026-11-25: all eleven corrected images and
 authenticated model/default reads passed on internal-only Codex networking.
-The bounded eleven-minute observation remains unverified. Codex and mediator
+The bounded eleven-minute observation was still pending at that point. Codex and mediator
 are off; seven base services are healthy, with no conversation allocations or
 model/provider calls. The [owning execution checkpoint](how/task9-runtime-compatibility.md)
 distinguishes these subchecks from full acceptance. A new observation window
