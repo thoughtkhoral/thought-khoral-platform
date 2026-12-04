@@ -69,3 +69,7 @@ This project does not define the retained v1 protocol, add a `room.leave` RPC
 or durable membership, implement gateway event semantics, own the UI experience, deploy
 production services, use host networking, include production credentials, or
 admit remote third-party agents or MCP runtimes.
+
+## Multi-agent MVP extension
+
+Under [Decision 010](https://github.com/thoughtkhoral/thought-khoral/blob/main/.ai/specs/decisions/010-controlled-multi-agent-mvp.md), compose two independently built, platform-controlled agents in the same authenticated fixture room. Configure each agent's identity, admission, and capabilities through operator-controlled configuration. Verify with two authenticated humans that an agent uses another agent's authorized output on human invocation and that an explicit agent-to-agent request yields an attributed result.
