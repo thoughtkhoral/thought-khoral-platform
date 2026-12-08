@@ -27,6 +27,23 @@ if (source.includes('room.join')) {
   throw new Error('bootstrap must not join a room during module evaluation');
 }
 
+const oidcLoader = source.slice(
+  source.indexOf('async function readLocalKeycloakOrigin'),
+  source.indexOf('function encodeBase64Url'),
+);
+for (const [response, expected] of [
+  [{ ok: false }, 'http://localhost:8081'],
+  [{ ok: true, json: async () => ({ keycloakOrigin: 'http://localhost:18081' }) }, 'http://localhost:18081'],
+  [{ ok: true, json: async () => ({ keycloakOrigin: 'http://localhost:18081/other' }) }, 'http://localhost:8081'],
+  [{ ok: true, json: async () => ({ keycloakOrigin: 'https://external.example' }) }, 'http://localhost:8081'],
+]) {
+  const load = new Function('fetch', `${oidcLoader}\nreturn readLocalKeycloakOrigin;`)(async (url, options) => {
+    if (url !== '/local-oidc.json' || options.redirect !== 'error') throw new Error('unexpected OIDC source');
+    return response;
+  });
+  if (await load() !== expected) throw new Error('incorrect local OIDC origin');
+}
+
 const sockets = [];
 class FixtureSocket extends EventTarget {
   static CONNECTING = 0;

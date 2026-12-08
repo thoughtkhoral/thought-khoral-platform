@@ -1,0 +1,79 @@
+# Opt-in room v2 profile. Use scripts/multi-agent-compose.sh to set isolated
+# endpoints, project names, fixture grants and the realm import.
+services:
+  thought-khoral-postgres:
+    image: ${THOUGHT_KHORAL_MULTI_AGENT_POSTGRES_IMAGE:?PostgreSQL image with room v2 migrations is required}
+
+  thought-khoral-keycloak:
+    volumes:
+      - ${THOUGHT_KHORAL_MULTI_AGENT_REALM:?fixture realm import is required}:/opt/keycloak/data/import/thought-khoral-realm.json:ro
+
+  thought-khoral-room-gateway:
+    image: ${THOUGHT_KHORAL_MULTI_AGENT_ROOM_GATEWAY_IMAGE:?room gateway image is required}
+    environment:
+      THOUGHT_KHORAL_ROOM_SKILL_ADMISSIONS_JSON: ${THOUGHT_KHORAL_MULTI_AGENT_ADMISSIONS_JSON:?fixture skill grants are required}
+      THOUGHT_KHORAL_ROOM_SKILL_DELEGATION_JSON: ${THOUGHT_KHORAL_MULTI_AGENT_DELEGATIONS_JSON:?fixture delegation grant is required}
+
+  thought-khoral-workspace-ui:
+    image: ${THOUGHT_KHORAL_MULTI_AGENT_WORKSPACE_UI_IMAGE:?workspace UI image is required}
+    volumes:
+      - ${THOUGHT_KHORAL_PLATFORM_ROOT:?platform source directory is required}/ui/multi-agent-oidc.json:/usr/share/nginx/html/local-oidc.json:ro
+
+  thought-khoral-brief-agent:
+    image: ${THOUGHT_KHORAL_MULTI_AGENT_BRIEF_AGENT_IMAGE:?Brief Agent image is required}
+    depends_on:
+      thought-khoral-agent-egress:
+        condition: service_healthy
+    environment:
+      THOUGHT_KHORAL_BRIEF_AGENT_ID: ${THOUGHT_KHORAL_MULTI_AGENT_BRIEF_ID:?Brief Agent identity is required}
+      THOUGHT_KHORAL_BRIEF_AGENT_SUMMARY_TARGET_ID: "74686f75-6768-746b-686f-72616c000003"
+      THOUGHT_KHORAL_BRIEF_AGENT_INBOUND_SECRET: ${THOUGHT_KHORAL_MULTI_AGENT_BRIEF_SECRET:?Brief Agent inbound credential is required}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl --fail --silent --show-error
+          --header "Authorization: Bearer $$THOUGHT_KHORAL_BRIEF_AGENT_INBOUND_SECRET"
+          http://127.0.0.1:9094/healthz
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    network_mode: service:thought-khoral-agent-egress
+    pid: container:${THOUGHT_KHORAL_EGRESS_NAME:?isolated egress container name is required}
+    user: "10026:10026"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - thought-khoral-multi-brief-receipts:/var/lib/thought-khoral-brief-agent:U
+
+  thought-khoral-reference-agent:
+    image: ${THOUGHT_KHORAL_MULTI_AGENT_REFERENCE_AGENT_IMAGE:?Reference Agent image is required}
+    environment:
+      THOUGHT_KHORAL_REFERENCE_AGENT_INBOUND_SECRET: ${THOUGHT_KHORAL_MULTI_AGENT_REFERENCE_SECRET:?Reference Agent inbound credential is required}
+      THOUGHT_KHORAL_REFERENCE_AGENT_ROOM_SKILLS_STATE_DIR: /var/lib/thought-khoral-reference-agent
+    volumes:
+      - thought-khoral-multi-reference-receipts:/var/lib/thought-khoral-reference-agent:U
+
+  thought-khoral-agent-gateway:
+    image: ${THOUGHT_KHORAL_MULTI_AGENT_AGENT_GATEWAY_IMAGE:?agent gateway image is required}
+    depends_on:
+      thought-khoral-brief-agent:
+        condition: service_healthy
+    environment:
+      THOUGHT_KHORAL_AGENT_GATEWAY_CLIENT_SECRET: ${THOUGHT_KHORAL_MULTI_AGENT_GATEWAY_SECRET:?gateway client credential is required}
+      THOUGHT_KHORAL_REFERENCE_AGENT_INBOUND_SECRET: ${THOUGHT_KHORAL_MULTI_AGENT_REFERENCE_SECRET:?Reference Agent inbound credential is required}
+      THOUGHT_KHORAL_BRIEF_AGENT_INBOUND_SECRET: ${THOUGHT_KHORAL_MULTI_AGENT_BRIEF_SECRET:?Brief Agent inbound credential is required}
+      THOUGHT_KHORAL_BRIEF_AGENT_ID: ${THOUGHT_KHORAL_MULTI_AGENT_BRIEF_ID:?Brief Agent identity is required}
+      THOUGHT_KHORAL_ROOM_SKILLS_ENABLED: "true"
+      THOUGHT_KHORAL_BRIEF_DISPATCH_STATE_DIR: /var/lib/thought-khoral-agent-gateway/brief
+      THOUGHT_KHORAL_REFERENCE_DISPATCH_STATE_DIR: /var/lib/thought-khoral-agent-gateway/reference
+    volumes:
+      - thought-khoral-multi-brief-dispatch:/var/lib/thought-khoral-agent-gateway/brief:U
+      - thought-khoral-multi-reference-dispatch:/var/lib/thought-khoral-agent-gateway/reference:U
+
+volumes:
+  thought-khoral-multi-brief-receipts: {}
+  thought-khoral-multi-reference-receipts: {}
+  thought-khoral-multi-brief-dispatch: {}
+  thought-khoral-multi-reference-dispatch: {}

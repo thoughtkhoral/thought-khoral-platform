@@ -168,6 +168,69 @@ Stop only this Compose stack without deleting its named PostgreSQL volume:
 podman-compose down
 ```
 
+## Room v2 rehearsal
+
+The room v2 profile runs beside the base stack on loopback ports 15432
+(PostgreSQL), 18080 (room gateway), 18081 (Keycloak), and 18082 (workspace).
+It uses a fresh database and Keycloak realm, separate Brief and Reference
+Agent images and credentials, and private volumes for worker and dispatcher
+receipts. The existing agent egress namespace confines both workers to
+loopback. The gateways and workers are selected by immutable image ID or
+repository digest.
+
+Build each artifact separately from the workspace root. For local builds,
+the Containerfiles under `thought-khoral-platform/containers/` are
+`postgres.Containerfile`, `gateway.Containerfile`,
+`agent-gateway.Containerfile`, `reference-agent.Containerfile`, and
+`ui.Containerfile`. Build the Brief Agent using
+`thought-khoral-agent-gateway/containers/brief-agent.Containerfile` with
+`thought-khoral-agent-gateway` as the build context. The PostgreSQL image
+must include the room v2 migrations. Build the base Keycloak, memory
+engine, and egress images from the recipes listed in `compose.yaml` if
+they are missing locally.
+
+Set these variables to the selected artifacts. For local artifacts, use
+`sha256:` followed by the ID from
+`podman image inspect --format '{{.Id}}' IMAGE`.
+
+- `THOUGHT_KHORAL_MULTI_AGENT_POSTGRES_IMAGE`
+- `THOUGHT_KHORAL_MULTI_AGENT_ROOM_GATEWAY_IMAGE`
+- `THOUGHT_KHORAL_MULTI_AGENT_AGENT_GATEWAY_IMAGE`
+- `THOUGHT_KHORAL_MULTI_AGENT_BRIEF_AGENT_IMAGE`
+- `THOUGHT_KHORAL_MULTI_AGENT_REFERENCE_AGENT_IMAGE`
+- `THOUGHT_KHORAL_MULTI_AGENT_WORKSPACE_UI_IMAGE`
+
+From the platform repository, create a private directory in a location
+shared with the Podman machine, then compose the fixture.
+
+```sh
+mkdir -p ../.worktrees
+export THOUGHT_KHORAL_MULTI_AGENT_RUN_DIR="$(mktemp -d "$(cd ../.worktrees && pwd)/room-v2.XXXXXX")"
+node scripts/multi-agent-compose.mjs config
+node scripts/multi-agent-compose.mjs up
+node scripts/multi-agent-compose.mjs ps
+```
+
+Open the printed room URL in two isolated browser sessions and sign in
+as Alice and Bob using the development accounts above. Alice publishes a
+brief with a unique marker. Bob selects the Reference Agent and submits
+the brief event ID as the entire `summarize-context` input. Verify the
+result contains the marker and that its citation focuses the published
+brief. Next, Alice submits the same ID through the Brief Agent's
+`request-summary` skill. Verify one linked Reference Agent child, correct
+requester and executor attribution, and the same ordered transcript after
+reloading both sessions. Send a targeted message with a separate marker
+and verify it stays out of Bob's transcript and both workers' issued
+inputs. Record the selected image IDs and exact source revisions alongside
+the observations.
+
+Use `node scripts/multi-agent-compose.mjs down` with the same inputs to
+stop the fixture. The generated realm and state are confined to the
+rehearsal directory and volumes. The overlay can be verified without
+starting services with `python3 scripts/tests/multi-agent-compose.py`.
+The [2026-12-08 rehearsal record](docs/room-v2-rehearsal-2026-12-08.md)
+lists the verified observations and artifact identities.
+
 ## Compatibility boundary
 
 ThoughtKhoral is the active product and runtime identity. The existing

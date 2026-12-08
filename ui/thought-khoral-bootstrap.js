@@ -1,11 +1,24 @@
 import { readConversationAdmission } from './codex-admission.js';
 const clientId = 'thought-khoral-workspace';
-const keycloakOrigin = 'http://localhost:8081';
+const keycloakOrigin = await readLocalKeycloakOrigin();
 const realm = 'thought-khoral';
 const authorizationEndpoint = `${keycloakOrigin}/realms/${realm}/protocol/openid-connect/auth`;
 const tokenEndpoint = `${keycloakOrigin}/realms/${realm}/protocol/openid-connect/token`;
 const sessionKey = 'thought-khoral.oidc.tokens';
 const transactionKey = 'thought-khoral.oidc.transaction';
+
+async function readLocalKeycloakOrigin() {
+  try {
+    const response = await fetch('/local-oidc.json', { cache: 'no-store', redirect: 'error' });
+    if (response.ok) {
+      const { keycloakOrigin } = await response.json();
+      const origin = new URL(keycloakOrigin);
+      if (origin.protocol === 'http:' && origin.hostname === 'localhost' &&
+          origin.port && origin.origin === keycloakOrigin) return keycloakOrigin;
+    }
+  } catch {}
+  return 'http://localhost:8081';
+}
 
 function encodeBase64Url(bytes) {
   return btoa(String.fromCharCode(...bytes))
