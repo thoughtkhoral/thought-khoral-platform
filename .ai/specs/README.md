@@ -16,6 +16,13 @@ The December 1 provider-isolated retry passed with two fixture humans. The
 live-turn matrix and aggregate Task 9 acceptance remain open.
 [Platform verification](../../docs/codex-verification.md)
 
+## Controlled room v2
+
+The opt-in Compose profile provides separate worker images and credentials
+with private receipt volumes. The December 8 packaged rehearsal verified
+the two-human room v2 flow and retained v1 operations.
+[Operator procedure](../../README.md#room-v2-rehearsal) · [Rehearsal record](../../docs/room-v2-rehearsal-2026-12-08.md)
+
 ## Pi room text-turn candidate
 
 The Pi overlay composes the independently built SDK worker with a dedicated
