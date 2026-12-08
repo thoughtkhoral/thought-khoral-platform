@@ -15,6 +15,9 @@ RUN apt-get update \
     && groupadd --gid 10001 thought-khoral \
     && useradd --no-create-home --uid 10001 --gid 10001 thought-khoral
 COPY --from=build /source/target/release/thought-khoral-agent-gateway /usr/local/bin/thought-khoral-agent-gateway
+RUN install -d -o 10001 -g 10001 -m 0700 \
+    /var/lib/thought-khoral-agent-gateway/brief \
+    /var/lib/thought-khoral-agent-gateway/reference
 
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/thought-khoral-agent-gateway"]

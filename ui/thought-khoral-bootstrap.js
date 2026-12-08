@@ -1,11 +1,24 @@
 import { readConversationAdmission } from './codex-admission.js';
 const clientId = 'thought-khoral-workspace';
-const keycloakOrigin = 'http://localhost:8081';
+const keycloakOrigin = await readLocalKeycloakOrigin();
 const realm = 'thought-khoral';
 const authorizationEndpoint = `${keycloakOrigin}/realms/${realm}/protocol/openid-connect/auth`;
 const tokenEndpoint = `${keycloakOrigin}/realms/${realm}/protocol/openid-connect/token`;
 const sessionKey = 'thought-khoral.oidc.tokens';
 const transactionKey = 'thought-khoral.oidc.transaction';
+
+async function readLocalKeycloakOrigin() {
+  try {
+    const response = await fetch('/local-oidc.json', { cache: 'no-store', redirect: 'error' });
+    if (response.ok) {
+      const { keycloakOrigin } = await response.json();
+      const origin = new URL(keycloakOrigin);
+      if (origin.protocol === 'http:' && origin.hostname === 'localhost' &&
+          origin.port && origin.origin === keycloakOrigin) return keycloakOrigin;
+    }
+  } catch {}
+  return 'http://localhost:8081';
+}
 
 function encodeBase64Url(bytes) {
   return btoa(String.fromCharCode(...bytes))
@@ -129,20 +142,31 @@ async function piRoomTurnsEnabled() {
 }
 
 class AuthenticatedSocket extends EventTarget {
-  constructor(url, accessToken) {
+  constructor(url, accessToken, protocols = []) {
     super();
     this.readyState = WebSocket.CONNECTING;
-    this.socket = new WebSocket(url);
+    this.connect(url, accessToken, protocols);
+  }
+
+  get protocol() {
+    return this.socket.protocol;
+  }
+
+  connect(url, accessToken, protocols) {
+    const socket = new WebSocket(url, protocols);
+    this.socket = socket;
     const requestId = crypto.randomUUID();
-    this.socket.addEventListener('open', () => {
-      this.socket.send(JSON.stringify({
+    let upgraded = false;
+    socket.addEventListener('open', () => {
+      upgraded = true;
+      socket.send(JSON.stringify({
         jsonrpc: '2.0',
         id: requestId,
         method: 'session.authenticate',
         params: { accessToken },
       }));
     });
-    this.socket.addEventListener('message', (event) => {
+    socket.addEventListener('message', (event) => {
       if (this.readyState === WebSocket.CONNECTING) {
         try {
           const response = JSON.parse(event.data);
@@ -153,13 +177,21 @@ class AuthenticatedSocket extends EventTarget {
           }
         } catch {}
         this.dispatchEvent(new Event('error'));
-        this.socket.close();
+        socket.close();
         return;
       }
       this.dispatchEvent(new MessageEvent('message', { data: event.data }));
     });
-    this.socket.addEventListener('error', () => this.dispatchEvent(new Event('error')));
-    this.socket.addEventListener('close', () => {
+    socket.addEventListener('error', () => {
+      if (upgraded || !protocols.length) this.dispatchEvent(new Event('error'));
+    });
+    socket.addEventListener('close', () => {
+      // Browsers reject an upgrade that omits a requested subprotocol. Older
+      // gateways accept an unversioned socket and still use v1 frames.
+      if (!upgraded && !this.closing && protocols.length) {
+        this.connect(url, accessToken, []);
+        return;
+      }
       this.readyState = WebSocket.CLOSED;
       this.dispatchEvent(new Event('close'));
     });
@@ -171,6 +203,7 @@ class AuthenticatedSocket extends EventTarget {
   }
 
   close() {
+    this.closing = true;
     this.socket.close();
   }
 }
@@ -184,7 +217,7 @@ window.thoughtKhoralWorkspace = {
   roomId: pageUrl.searchParams.get('room') ?? undefined,
   participantRole: tokens?.role ?? 'human',
   getAccessToken,
-  createSocket: (url, accessToken) => new AuthenticatedSocket(url, accessToken),
+  createSocket: (url, accessToken, protocols) => new AuthenticatedSocket(url, accessToken, protocols),
   onEnterRoom(roomId) {
     const nextUrl = new URL(location.href);
     nextUrl.searchParams.set('room', roomId);

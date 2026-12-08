@@ -18,7 +18,7 @@ services:
     networks:
       - thought-khoral-network
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${THOUGHT_KHORAL_POSTGRES_PORT:-5432}:5432"
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -45,7 +45,7 @@ services:
       KC_DB_URL: jdbc:postgresql://thought-khoral-postgres:5432/keycloak
       KC_DB_USERNAME: n2n
       KC_HEALTH_ENABLED: "true"
-      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME: http://localhost:${THOUGHT_KHORAL_KEYCLOAK_PORT:-8081}
       KC_HOSTNAME_STRICT: "false"
       KC_HTTP_ENABLED: "true"
     healthcheck:
@@ -62,7 +62,7 @@ services:
       - thought-khoral-network
       - thought-khoral-agent-internal
     ports:
-      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:${THOUGHT_KHORAL_KEYCLOAK_PORT:-8081}:8080"
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -84,10 +84,10 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://n2n:n2n-dev-only@thought-khoral-postgres:5432/n2n
-      THOUGHT_KHORAL_ALLOWED_ORIGINS: http://localhost:8082
+      THOUGHT_KHORAL_ALLOWED_ORIGINS: http://localhost:${THOUGHT_KHORAL_UI_PORT:-8082}
       THOUGHT_KHORAL_LISTEN_ADDRESS: 0.0.0.0:8080
       THOUGHT_KHORAL_OIDC_AUDIENCE: thought-khoral-workspace
-      THOUGHT_KHORAL_OIDC_ISSUER: http://localhost:8081/realms/thought-khoral
+      THOUGHT_KHORAL_OIDC_ISSUER: http://localhost:${THOUGHT_KHORAL_KEYCLOAK_PORT:-8081}/realms/thought-khoral
       THOUGHT_KHORAL_OIDC_JWKS_URL: http://thought-khoral-keycloak:8080/realms/thought-khoral/protocol/openid-connect/certs
       THOUGHT_KHORAL_SESSION_AUTH_TIMEOUT_MS: "5000"
       THOUGHT_KHORAL_MEMORY_ENGINE_URL: http://thought-khoral-memory-engine:43121/internal/v1/ingest
@@ -105,7 +105,7 @@ services:
       - thought-khoral-network
       - thought-khoral-agent-internal
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${THOUGHT_KHORAL_GATEWAY_PORT:-8080}:8080"
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -135,7 +135,7 @@ services:
 
   # Trusted setup installs default-deny kernel egress before either agent starts.
   thought-khoral-agent-egress:
-    container_name: thought-khoral-agent-egress
+    container_name: ${THOUGHT_KHORAL_EGRESS_NAME:-thought-khoral-agent-egress}
     build:
       context: ${THOUGHT_KHORAL_SOURCE_ROOT:-..}
       dockerfile: thought-khoral-platform/containers/agent-egress.Containerfile
@@ -179,14 +179,17 @@ services:
       test:
         - CMD-SHELL
         - >-
+          path=/.well-known/agent-card.json;
+          if [ -n "$$THOUGHT_KHORAL_REFERENCE_AGENT_ROOM_SKILLS_STATE_DIR" ]; then
+          path=/internal/v1/reference-agent/healthz; fi;
           curl --fail --silent --show-error
           --header "Authorization: Bearer $$THOUGHT_KHORAL_REFERENCE_AGENT_INBOUND_SECRET"
-          http://127.0.0.1:9090/.well-known/agent-card.json
+          "http://127.0.0.1:9090$$path"
       interval: 2s
       timeout: 3s
       retries: 30
     network_mode: service:thought-khoral-agent-egress
-    pid: container:thought-khoral-agent-egress
+    pid: container:${THOUGHT_KHORAL_EGRESS_NAME:-thought-khoral-agent-egress}
     cap_drop: [ALL]
     read_only: true
     security_opt:
@@ -219,7 +222,7 @@ services:
       THOUGHT_KHORAL_REFERENCE_AGENT_HANDOFF_HOST: reference-agent.thought-khoral.local
       THOUGHT_KHORAL_ROOM_GATEWAY_ORIGIN: http://thought-khoral-room-gateway:8080/
     network_mode: service:thought-khoral-agent-egress
-    pid: container:thought-khoral-agent-egress
+    pid: container:${THOUGHT_KHORAL_EGRESS_NAME:-thought-khoral-agent-egress}
     cap_drop: [ALL]
     read_only: true
     security_opt:
@@ -246,7 +249,7 @@ services:
     networks:
       - thought-khoral-network
     ports:
-      - "127.0.0.1:8082:8080"
+      - "127.0.0.1:${THOUGHT_KHORAL_UI_PORT:-8082}:8080"
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -259,9 +262,9 @@ networks:
   thought-khoral-agent-internal:
     internal: true
   thought-khoral-network:
-    name: thought-khoral-network
+    name: ${THOUGHT_KHORAL_NETWORK_NAME:-thought-khoral-network}
 
 volumes:
   thought-khoral-postgres-data:
     external: true
-    name: n2n_postgres-data
+    name: ${THOUGHT_KHORAL_POSTGRES_VOLUME:-n2n_postgres-data}

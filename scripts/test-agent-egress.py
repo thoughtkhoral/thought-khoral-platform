@@ -223,7 +223,15 @@ esac
 
     def test_compose_agents_share_the_egress_pid_namespace(self):
         import yaml
-        config = yaml.safe_load((ROOT / "compose.yaml").read_text())
+        rendered = subprocess.run(
+            ["podman-compose", "-f", "compose.yaml", "config"],
+            cwd=ROOT,
+            env={key: value for key, value in os.environ.items() if not key.startswith("THOUGHT_KHORAL_")},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        config = yaml.safe_load(rendered.stdout)
         services = config["services"]
         egress = services["thought-khoral-agent-egress"]
         self.assertEqual(egress.get("container_name"), "thought-khoral-agent-egress")
