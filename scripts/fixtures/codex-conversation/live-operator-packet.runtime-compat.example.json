@@ -12,14 +12,14 @@
   "interveningCode": "Task9-REPLACE-UNIQUE-INTERVENING-FACT",
   "targetedCanary": "Task9-REPLACE-UNIQUE-TARGETED-CANARY",
   "workerContainer": "thought-khoral-codex-agent",
-  "workerImageDigest": "sha256:1e0c953259bfd149c124f38cffb5e81c9667c28c59b9729722465a470c6d352d",
+  "workerImageDigest": "sha256:f279146493caf90c0ea46280d2b6f204f3f202057eeef93f2a810712612369e5",
   "contractTag": "thought-khoral-agent-conversation-v1.1.0",
   "cliVersion": "0.160.0",
   "revisions": {
     "contracts": "f1c8621810c8c121c1aafc8e5a342d6626c4b843",
     "broker": "673294e66fed2b6e98d73e08cfe4a23a0e5e4d48",
     "mediator": "48a72bcd6a8c668004e10fe2ae3cd01cdaf9361c",
-    "worker": "88d6ac8dcb95d95595f6f08cb8c34de9d81dc847",
+    "worker": "521d0aa4628f6dcf9bef2416f514cf0f0a8dccb1",
     "ui": "29a940012adfeb796f59c5b89b00cab7a4d0df68",
     "memory": "7b4651839d1fbb41b426f80ca34712669da667f1",
     "platform": "0000000000000000000000000000000000000000"
@@ -36,7 +36,7 @@
     "lockSha256": "b7f3ad928c5c17be7e936da4959b7e7e8555bb4ed3602fa62f71a8721f042d8f"
   },
   "worker": {
-    "imageId": "sha256:1e0c953259bfd149c124f38cffb5e81c9667c28c59b9729722465a470c6d352d",
+    "imageId": "sha256:f279146493caf90c0ea46280d2b6f204f3f202057eeef93f2a810712612369e5",
     "cargoLockSha256": "1c70ff10992b000c93232155ca0032cab9b7a6c27a13ca4ac46eba862e864a34",
     "cliSha256": "50b06603bdcdac39b714f5c3e68583c002b8ad8779ebfdaaf4932ff016b379c0",
     "proofSha256": "91ab6c55e22236a578b494f071bbd82ce867a2e9aae4010526b7319165344169"
