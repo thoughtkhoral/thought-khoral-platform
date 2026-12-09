@@ -447,7 +447,9 @@ rereads the requester's token before each broker request, including while
 polling a task. If the runner prompts for renewal, sign in again as that fixture
 human and atomically replace the same token file with the fresh raw access
 token. Preserve mode `0600`. The runner checks the path, issuer and human
-identity before sending the next request. It sends each turn submission once.
+identity before sending the next request. For a supervised window the operator
+packet also supplies `fixtureActorIds` to match both initial credentials to
+the reviewed subjects. The runner sends each turn submission once.
 The broker must be port-forwarded to the exact loopback HTTP origin in the
 packet. Replace the template's zero platform revision with `git rev-parse HEAD`
 from this verified checkout; the runner requires the reviewed revisions and

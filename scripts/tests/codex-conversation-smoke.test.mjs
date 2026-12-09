@@ -124,6 +124,24 @@ function privatePacket(directory) {
   };
 }
 
+test('live operator packets reject reassigned fixture credentials before contacting Podman', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'Task9-reviewed-actors-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const value = privatePacket(directory);
+  value.fixtureActorIds = { maya: leoId, leo: mayaId };
+  const packet = join(directory, 'operator.json');
+  writeFileSync(packet, JSON.stringify(value), { mode: 0o600 });
+  const contacted = join(directory, 'external-command');
+  writeFileSync(join(directory, 'podman'), `#!/bin/sh\ntouch '${contacted}'\nexit 1\n`, { mode: 0o700 });
+  const result = spawnSync(process.execPath, [script.pathname, '--live', '--allow-live'], {
+    encoding: 'utf8', env: { PATH: `${directory}:${process.env.PATH}`, TASK9_LIVE_OPERATOR_PACKET: packet },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /initial credentials differ from the reviewed fixture identities/);
+  assert.equal(existsSync(contacted), false);
+  assert.equal(existsSync(value.evidenceFile), false);
+});
+
 for (const field of ['packet', 'mayaTokenFile', 'leoTokenFile', 'evidenceFile']) {
   for (const symlink of [false, true]) {
     test(`live rejects ${field} in another Git worktree${symlink ? ' through a symlinked parent' : ''} before external commands or writes`, () => {

@@ -278,6 +278,9 @@ async function liveMode(args, packaged = null) {
   const maya = bindLiveToken(value.mayaTokenFile);
   const leo = bindLiveToken(value.leoTokenFile);
   if (maya.actorId === leo.actorId) throw new Error('Maya and Leo must have distinct human credentials');
+  if (value.fixtureActorIds !== undefined &&
+      (value.fixtureActorIds?.maya !== maya.actorId || value.fixtureActorIds?.leo !== leo.actorId))
+    throw new Error('initial credentials differ from the reviewed fixture identities');
   let packageVerification;
   let schemaVerification;
   if (packaged) {
