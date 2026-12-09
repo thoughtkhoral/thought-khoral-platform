@@ -16,6 +16,18 @@ const syntheticToken = (claims = {}) => 'synthetic.' + Buffer.from(JSON.stringif
   sub: mayaId, n2n_role: 'human', iss: issuer, exp: epochSeconds() + 300, ...claims,
 })).toString('base64url') + '.synthetic';
 
+test('runner uses the same exact Podman JSON timestamp as the supervisor', async () => {
+  const { readWorkerStart } = await import(script);
+  const timestamp = '2026-11-30T21:37:54.058701267-05:00';
+  const inspect = (program, args) => {
+    assert.equal(program, 'podman');
+    assert.deepEqual(args, ['inspect', '--format', '{{json .State.StartedAt}}', 'fixture-worker']);
+    return JSON.stringify(timestamp);
+  };
+  assert.equal(readWorkerStart('fixture-worker', inspect), timestamp);
+  assert.throws(() => readWorkerStart('fixture-worker', () => 'null'), /worker start time unavailable/);
+});
+
 function replaceToken(file, token, mode = 0o600) {
   writeFileSync(file + '.next', token, { mode, flag: 'wx' });
   renameSync(file + '.next', file);

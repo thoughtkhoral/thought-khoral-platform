@@ -229,6 +229,12 @@ export function bindLiveToken(path) {
 const failureCodes = new Set(['invalid_task_input', 'forbidden', 'conversation_busy', 'conversation_stale',
   'context_mismatch', 'context_too_large', 'runtime_unavailable', 'authentication_required',
   'session_unavailable', 'timeout', 'conversation_interrupted', 'execution_failed', 'duplicate_conflict']);
+export function readWorkerStart(container, execute = command) {
+  const started = JSON.parse(execute('podman', ['inspect', '--format', '{{json .State.StartedAt}}', container]));
+  if (typeof started !== 'string' || !started) throw new Error('worker start time unavailable');
+  return started;
+}
+
 export function alternateFailure(turn) {
   const code = failureCodes.has(turn.view.failure?.code) ? turn.view.failure.code : 'unknown';
   // The pinned profile has no account/model-specific denial code. In particular,
@@ -365,9 +371,9 @@ async function liveMode(args, packaged = null) {
     const first = await submit(`@codex-agent Repeat the exact two public codes stated by Maya and Leo.`, { mode: 'new' });
     requireReply(first, [value.factCode, value.correctionCode], 'baseline');
     await rl.question(`Human Maya: post intervening ordinary discussion containing ${value.interveningCode}; press Enter. `);
-    const startedBefore = command('podman', ['inspect', '--format', '{{.State.StartedAt}}', value.workerContainer]);
+    const startedBefore = readWorkerStart(value.workerContainer);
     await rl.question('Restart the retained Codex worker through the approved local Compose procedure; press Enter after health is restored. ');
-    const startedAfter = command('podman', ['inspect', '--format', '{{.State.StartedAt}}', value.workerContainer]);
+    const startedAfter = readWorkerStart(value.workerContainer);
     if (!startedBefore || startedBefore === startedAfter) throw new Error('worker restart was not observed in container start time');
     evidence.workerRestart = { startedBefore, startedAfter };
     const second = await submit(`@codex-agent Repeat the exact intervening public code.`,
