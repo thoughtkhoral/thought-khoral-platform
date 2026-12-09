@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 
 const profileAnchors = new Map([
   ['packaged-v1.1', '7106f7e41a6bc13feab8a0b51fccde9b47fefca2d63980d551ed929eac1c1a71'],
-  ['packaged-v1.1-runtime-compat', '14c5a784a1f6d8c944f25570f1b0dda741831178348ad7052ecb7301529d2f0c'],
+  ['packaged-v1.1-runtime-compat', 'dfaab52718bc082d54ee438c51b6e08d7cec2c404b68ff3a21f2a968b5b2e0a7'],
 ]);
 
 export function loadPackagedProfile(id = 'packaged-v1.1') {

@@ -204,9 +204,9 @@ activation, publication, provider-call or Task 9 acceptance authority.
 ## Prepared separate compatibility profile — 2026-11-23
 
 The separate [compatibility pins](../scripts/fixtures/codex-conversation/packaged-v1.1-runtime-compat-pins.json)
-have SHA-256 `14c5a784a1f6d8c944f25570f1b0dda741831178348ad7052ecb7301529d2f0c`.
-They change only the profile identity, corrected worker source `423d4e8` and
-immutable ARM64 image `sha256:1ac229b25167845b4d7cec217304f3064b02d65d60c53f35b07c5ae3e3683b3b`.
+have SHA-256 `dfaab52718bc082d54ee438c51b6e08d7cec2c404b68ff3a21f2a968b5b2e0a7`.
+They change only the profile identity, corrected worker source `88d6ac8` and
+immutable ARM64 image `sha256:1e0c953259bfd149c124f38cffb5e81c9667c28c59b9729722465a470c6d352d`.
 All other frozen component sources, CLI, lock and proof identities remain equal
 to the original profile, whose bytes and digest remain unchanged.
 
@@ -220,7 +220,7 @@ run. This checks real native initialization/catalog through the adapter, with
 no model turn, provider access or stack activation.
 
 ```sh
-python3 scripts/tests/codex-native-catalog.py --image sha256:1ac229b25167845b4d7cec217304f3064b02d65d60c53f35b07c5ae3e3683b3b
+python3 scripts/tests/codex-native-catalog.py --image sha256:1e0c953259bfd149c124f38cffb5e81c9667c28c59b9729722465a470c6d352d
 node --test scripts/tests/codex-runtime-compat.test.mjs scripts/tests/codex-schema-readiness.test.mjs
 ```
 
