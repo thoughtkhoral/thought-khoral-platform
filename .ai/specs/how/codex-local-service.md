@@ -137,7 +137,10 @@ outer signals. The synthetic denied-model failure must preserve the receipt-corr
 Live packet, credential, and new evidence paths are canonicalized through the
 nearest existing ancestor and must lie outside every Git worktree, including
 linked worktrees and symlinked parents. Existing packet/credential files must
-be owner-only regular files; the evidence destination is preflighted before
+be owner-only regular files. The runner checks the active human credential before
+each broker request and asks for an atomic replacement if the token would expire
+within the request timeout. The replacement must keep the same private path,
+issuer, subject and human role. The evidence destination is preflighted before
 container inspection and reserved privately before broker requests. A failed
 alternate setting records only the broker's known safe failure code and fails
 the live gate, retaining partial evidence. The pinned error vocabulary has no

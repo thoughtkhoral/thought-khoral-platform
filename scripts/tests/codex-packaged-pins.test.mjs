@@ -150,7 +150,9 @@ test('profile selection rejects invalid CLI combinations before private packet a
 test('selected CLI validates exact sources and actual worker observations before the terminal gate', async () => {
   const { loadPackagedProfile } = await api(); const p = loadPackagedProfile().profile;
   const directory = mkdtempSync(join(tmpdir(), 'packaged-preflight-'));
-  const token = sub => 'synthetic.' + Buffer.from(JSON.stringify({ sub, n2n_role: 'human', padding: 'x'.repeat(100) })).toString('base64url') + '.synthetic';
+  const token = sub => 'synthetic.' + Buffer.from(JSON.stringify({
+    sub, n2n_role: 'human', iss: 'http://localhost:8081/realms/thought-khoral', exp: Math.floor(Date.now() / 1000) + 300,
+  })).toString('base64url') + '.synthetic';
   try {
     const bin = join(directory, 'bin'); mkdirSync(bin);
     const log = join(directory, 'commands.jsonl');

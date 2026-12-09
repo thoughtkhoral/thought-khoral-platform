@@ -2,11 +2,68 @@
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync, symlinkSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, symlinkSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const script = new URL('../smoke-codex-conversation.mjs', import.meta.url);
+
+const mayaId = '11111111-1111-4111-8111-111111111111';
+const leoId = '22222222-2222-4222-8222-222222222222';
+const issuer = 'http://localhost:8081/realms/thought-khoral';
+const epochSeconds = () => Math.floor(Date.now() / 1000);
+const syntheticToken = (claims = {}) => 'synthetic.' + Buffer.from(JSON.stringify({
+  sub: mayaId, n2n_role: 'human', iss: issuer, exp: epochSeconds() + 300, ...claims,
+})).toString('base64url') + '.synthetic';
+
+function replaceToken(file, token, mode = 0o600) {
+  writeFileSync(file + '.next', token, { mode, flag: 'wx' });
+  renameSync(file + '.next', file);
+}
+
+test('live token binding waits for renewal and rereads replacements before each request', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'Task9-token-renewal-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'human.jwt');
+  replaceToken(path, syntheticToken({ exp: epochSeconds() + 5 }));
+  const { bindLiveToken } = await import(script);
+  const bound = bindLiveToken(path);
+  assert.equal(bound.actorId, mayaId);
+  const renewed = syntheticToken({ jti: 'renewed' });
+  let prompts = 0;
+  assert.equal(await bound.forRequest(async () => {
+    prompts += 1;
+    replaceToken(path, renewed);
+  }), renewed);
+  assert.equal(prompts, 1);
+
+  const another = syntheticToken({ jti: 'next-request' });
+  replaceToken(path, another);
+  assert.equal(await bound.forRequest(() => assert.fail('Unexpected renewal prompt')), another);
+});
+
+test('live token binding rejects actor, issuer, role, permission, and expiry drift', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'Task9-token-drift-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'human.jwt');
+  replaceToken(path, syntheticToken());
+  const { bindLiveToken } = await import(script);
+  const bound = bindLiveToken(path);
+  const shouldNotPrompt = () => assert.fail('Unexpected renewal prompt');
+
+  replaceToken(path, syntheticToken({ sub: leoId }));
+  await assert.rejects(bound.forRequest(shouldNotPrompt), /identity changed/);
+  replaceToken(path, syntheticToken({ iss: 'http://localhost:8081/realms/other' }));
+  await assert.rejects(bound.forRequest(shouldNotPrompt), /identity changed/);
+  replaceToken(path, syntheticToken({ n2n_role: 'agent' }));
+  await assert.rejects(bound.forRequest(shouldNotPrompt), /human room credentials/);
+  replaceToken(path, syntheticToken(), 0o644);
+  await assert.rejects(bound.forRequest(shouldNotPrompt), /owner-only/);
+  replaceToken(path, syntheticToken({ exp: epochSeconds() - 1 }));
+  let prompts = 0;
+  await assert.rejects(bound.forRequest(async () => { prompts += 1; }), /fresh live token required/);
+  assert.equal(prompts, 1);
+});
 
 test('live mode fails closed before any fixture starts without explicit operator opt-in', () => {
   const result = spawnSync(process.execPath, [script.pathname, '--live'], {
@@ -47,11 +104,10 @@ test('live mode rejects a non-loopback broker origin before reading credentials 
 });
 
 function privatePacket(directory) {
-  const token = sub => 'synthetic.' + Buffer.from(JSON.stringify({ sub, n2n_role: 'human', padding: 'x'.repeat(100) })).toString('base64url') + '.synthetic';
   const mayaTokenFile = join(directory, 'maya.jwt');
   const leoTokenFile = join(directory, 'leo.jwt');
-  writeFileSync(mayaTokenFile, token('11111111-1111-4111-8111-111111111111'), { mode: 0o600 });
-  writeFileSync(leoTokenFile, token('22222222-2222-4222-8222-222222222222'), { mode: 0o600 });
+  writeFileSync(mayaTokenFile, syntheticToken(), { mode: 0o600 });
+  writeFileSync(leoTokenFile, syntheticToken({ sub: leoId }), { mode: 0o600 });
   return {
     profileVersion: 'thought-khoral.agent-conversation.v1', activationApproved: true, providerCallsApproved: true,
     brokerOrigin: 'http://127.0.0.1:1', roomId: '33333333-3333-4333-8333-333333333333',

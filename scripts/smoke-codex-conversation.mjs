@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Provider-free composed conversation verification. See docs/codex-verification.md.
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, readdirSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readSync, writeFileSync, mkdirSync, rmSync, statSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, readdirSync, existsSync, constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, basename, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -180,13 +180,51 @@ export function privatePath(path, label, { output = false } = {}) {
 }
 function readToken(path) {
   const canonical = privatePath(path, 'live token file');
-  const token = readFileSync(canonical, 'utf8').trim();
+  // Recheck the opened file so an atomic replacement cannot bypass the path check.
+  const fd = openSync(canonical, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  let token;
+  try {
+    const metadata = fstatSync(fd);
+    if (!metadata.isFile() || (metadata.mode & 0o077) !== 0 || metadata.uid !== process.getuid())
+      throw new Error('live token file must be an owner-only private regular file');
+    const bytes = Buffer.alloc(16386);
+    const size = readSync(fd, bytes, 0, bytes.length, 0);
+    if (size !== metadata.size || size === bytes.length) throw new Error('invalid live token file');
+    token = bytes.toString('utf8', 0, size).trim();
+  } finally { closeSync(fd); }
   if (token.length < 100 || token.length > 16384 || /\s/.test(token)) throw new Error('invalid live token file');
   let claims;
   try { claims = JSON.parse(Buffer.from(token.split('.')[1] || '', 'base64url').toString('utf8')); }
   catch { throw new Error('invalid live token claims'); }
-  if (!uuid(claims.sub) || claims.n2n_role !== 'human') throw new Error('live tokens must be distinct human room credentials');
-  return { token, actorId: claims.sub };
+  if (!claims || !uuid(claims.sub) || claims.n2n_role !== 'human') throw new Error('live tokens must be distinct human room credentials');
+  if (typeof claims.iss !== 'string' || !claims.iss || !Number.isSafeInteger(claims.exp) || claims.exp <= 0)
+    throw new Error('live tokens require an issuer and expiry');
+  return { token, canonical, actorId: claims.sub, issuer: claims.iss, expiresAt: claims.exp };
+}
+
+const brokerRequestTimeoutMs = 10_000;
+
+export function bindLiveToken(path) {
+  const { canonical, actorId, issuer } = readToken(path);
+  const currentToken = () => {
+    const current = readToken(path);
+    if (current.canonical !== canonical || current.actorId !== actorId || current.issuer !== issuer)
+      throw new Error('live token path or fixture identity changed');
+    return current;
+  };
+  const fresh = current => current.expiresAt * 1000 > Date.now() + brokerRequestTimeoutMs;
+  return {
+    actorId,
+    async forRequest(refresh) {
+      let current = currentToken();
+      if (!fresh(current)) {
+        await refresh();
+        current = currentToken();
+        if (!fresh(current)) throw new Error('fresh live token required before sending the broker request');
+      }
+      return current.token;
+    },
+  };
 }
 const failureCodes = new Set(['invalid_task_input', 'forbidden', 'conversation_busy', 'conversation_stale',
   'context_mismatch', 'context_too_large', 'runtime_unavailable', 'authentication_required',
@@ -237,8 +275,8 @@ async function liveMode(args, packaged = null) {
       throw new Error('live packet requires exact contract, CLI, image digest, and repository revisions');
   }
   const evidencePath = privatePath(value.evidenceFile, 'evidenceFile', { output: true });
-  const maya = readToken(value.mayaTokenFile);
-  const leo = readToken(value.leoTokenFile);
+  const maya = bindLiveToken(value.mayaTokenFile);
+  const leo = bindLiveToken(value.leoTokenFile);
   if (maya.actorId === leo.actorId) throw new Error('Maya and Leo must have distinct human credentials');
   let packageVerification;
   let schemaVerification;
@@ -271,19 +309,20 @@ async function liveMode(args, packaged = null) {
   if (!metadata.isFile() || (metadata.mode & 0o077) !== 0) { closeSync(evidenceFd); throw new Error('evidenceFile must be private'); }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const endpoint = `/api/agent-conversations/v1/rooms/${value.roomId}`;
-  const headers = token => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
-  async function api(method, path, token, body) {
+  const refresh = actor => () => rl.question(`Refresh ${actor}'s token by signing in as the same fixture human. Atomically replace the private token file, then press Enter. `);
+  async function api(method, path, body) {
+    const token = await leo.forRequest(refresh('Leo'));
     const response = await fetch(new URL(path, origin), {
-      method, headers: headers(token),
+      method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(brokerRequestTimeoutMs),
     });
     const result = response.status === 204 ? null : await response.json();
     if (!response.ok) throw new Error(`live broker ${method} ${path} returned ${response.status} (${result?.code || 'unknown'})`);
     return { status: response.status, result };
   }
   async function conversation() {
-    return (await api('GET', `${endpoint}/agents/${value.agentId}`, leo.token)).result.conversation;
+    return (await api('GET', `${endpoint}/agents/${value.agentId}`)).result.conversation;
   }
   async function submit(text, mode, settings) {
     const body = {
@@ -293,12 +332,12 @@ async function liveMode(args, packaged = null) {
       conversation: mode,
       ...(settings ? { settings } : {}),
     };
-    const accepted = await api('POST', '/api/agent-conversations/v1/turns', leo.token, body);
+    const accepted = await api('POST', '/api/agent-conversations/v1/turns', body);
     if (accepted.status !== 202) throw new Error('live turn was not accepted');
     const taskId = accepted.result.taskId;
     for (let i = 0; i < 210; i++) {
       await new Promise(r => setTimeout(r, 1000));
-      const view = (await api('GET', `${endpoint}/tasks/${taskId}`, leo.token)).result;
+      const view = (await api('GET', `${endpoint}/tasks/${taskId}`)).result;
       if (['completed', 'failed'].includes(view.state)) return { accepted: accepted.result, view };
     }
     throw new Error(`live task ${taskId} did not reach a terminal state`);
@@ -314,6 +353,7 @@ async function liveMode(args, packaged = null) {
       expectedCodesPresent: true, targetedCanaryAbsentFromReply: true });
   }
   try {
+    await maya.forRequest(refresh('Maya'));
     if (await conversation() !== null) throw new Error('dedicated live room already has a Codex conversation');
     await rl.question(`Human Maya: post an ordinary public room message containing ${value.factCode}; press Enter after it is visible. `);
     if (await conversation() !== null) throw new Error('ordinary Maya message unexpectedly started Codex');

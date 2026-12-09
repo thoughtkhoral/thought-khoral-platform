@@ -71,7 +71,9 @@ test('only compatibility profile invokes the bounded schema hook and refuses mis
 test('selected compatibility CLI checks schema before terminal/provider gate and rejects profile mismatch early', () => {
   const p = loadPackagedProfile(id).profile;
   const directory = mkdtempSync(join(tmpdir(), 'compat-preflight-'));
-  const token = sub => 'synthetic.' + Buffer.from(JSON.stringify({ sub, n2n_role: 'human', padding: 'x'.repeat(100) })).toString('base64url') + '.synthetic';
+  const token = sub => 'synthetic.' + Buffer.from(JSON.stringify({
+    sub, n2n_role: 'human', iss: 'http://localhost:8081/realms/thought-khoral', exp: Math.floor(Date.now() / 1000) + 300,
+  })).toString('base64url') + '.synthetic';
   try {
     const bin = join(directory, 'bin'); mkdirSync(bin);
     const log = join(directory, 'engine.jsonl');

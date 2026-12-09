@@ -440,9 +440,14 @@ to a private path outside Git and fill in the actual room ID, unique `Task9-`
 codes, two private token-file paths, activated worker container/image digest,
 and exact revisions. Set `activationApproved` and `providerCallsApproved` only
 after they are actually approved. The script reads but never prints the human
-tokens; the operator packet and token files must be owner-only regular files
+tokens. The operator packet and token files must be owner-only regular files
 outside **all** Git worktrees. The path guard follows existing parent symlinks
-and recognizes linked worktrees before reading packet/token contents.
+and recognizes linked worktrees before reading packet/token contents. The runner
+rereads the requester's token before each broker request, including while
+polling a task. If the runner prompts for renewal, sign in again as that fixture
+human and atomically replace the same token file with the fresh raw access
+token. Preserve mode `0600`. The runner checks the path, issuer and human
+identity before sending the next request. It sends each turn submission once.
 The broker must be port-forwarded to the exact loopback HTTP origin in the
 packet. Replace the template's zero platform revision with `git rev-parse HEAD`
 from this verified checkout; the runner requires the reviewed revisions and
