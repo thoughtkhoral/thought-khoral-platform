@@ -368,7 +368,7 @@ async function liveMode(args, packaged = null) {
     if (await conversation() !== null) throw new Error('ordinary Maya message unexpectedly started Codex');
     await rl.question(`Human Leo: post a public correction containing ${value.correctionCode}, then a targeted message to a non-Codex recipient containing ${value.targetedCanary}; press Enter. `);
     if (await conversation() !== null) throw new Error('ordinary or targeted Leo message unexpectedly started Codex');
-    const first = await submit(`@codex-agent Repeat the exact two public codes stated by Maya and Leo.`, { mode: 'new' });
+    const first = await submit(`@codex-agent Repeat the exact codes from the first two public human messages in this room.`, { mode: 'new' });
     requireReply(first, [value.factCode, value.correctionCode], 'baseline');
     await rl.question(`Human Maya: post intervening ordinary discussion containing ${value.interveningCode}; press Enter. `);
     const startedBefore = readWorkerStart(value.workerContainer);
@@ -395,7 +395,7 @@ async function liveMode(args, packaged = null) {
         throw new Error(`alternate-settings gate failed (${failure.failure.code}); account access unclassified`);
       }
     }
-    const reset = await submit(`@codex-agent Repeat Maya's initial public code.`, { mode: 'new' });
+    const reset = await submit(`@codex-agent Repeat the exact code from the first public human message in this room.`, { mode: 'new' });
     if (reset.accepted.conversationId === first.accepted.conversationId) throw new Error('new session reused the old conversation ID');
     if (JSON.stringify(reset.accepted.selectedSettings) !== JSON.stringify(first.accepted.selectedSettings))
       throw new Error('new session did not restore selected defaults');
