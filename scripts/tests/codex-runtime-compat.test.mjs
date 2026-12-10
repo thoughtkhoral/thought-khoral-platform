@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadPackagedProfile, selectAcceptanceProfile, validatePackagedPacket } from '../lib/codex-packaged-profile.mjs';
 const id = 'packaged-v1.1-runtime-compat';
-const source = '521d0aa4628f6dcf9bef2416f514cf0f0a8dccb1';
-const image = 'sha256:f279146493caf90c0ea46280d2b6f204f3f202057eeef93f2a810712612369e5';
+const source = '15717826fe2d8dfa6235fb144c85097b8257e15e';
+const image = 'sha256:283fbcf9b038563ae64213f9b513d4ce8ea2ce252c47fc441d598c8a309d86af';
 const platform = '7'.repeat(40);
 const packet = p => ({ acceptanceProfile: p.id, profileVersion: p.profileVersion, platform: p.platform,
   contractTag: p.contract.tag, cliVersion: p.cliVersion, workerImageDigest: p.worker.imageId,
