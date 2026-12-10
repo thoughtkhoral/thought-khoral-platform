@@ -214,3 +214,51 @@ test('alternate failures retain only known safe codes, fail the gate, and never 
   assert.equal(unknown.failure.code, 'unknown');
   assert.equal(unknown.accountAccess, 'unclassified');
 });
+
+test('completed usage distinguishes a current reading from unavailable telemetry', async () => {
+  const { completedUsageStatus } = await import(script);
+  const usage = {
+    lastTotalTokens: 42, modelContextWindow: 1000,
+    reportedAt: '2026-12-10T12:00:00Z', model: 'model-b', freshness: 'fresh',
+  };
+  const view = (snapshot, resultUsage = snapshot) => ({
+    usage: snapshot, result: { usage: resultUsage },
+    effectiveSettings: { model: 'model-a', reroutedModel: 'model-b' },
+  });
+  assert.equal(completedUsageStatus(view(usage)), 'fresh');
+  assert.equal(completedUsageStatus(view(null)), 'unavailable');
+  assert.equal(completedUsageStatus(view({ ...usage, freshness: 'unavailable', modelContextWindow: null })), 'unavailable');
+  assert.equal(completedUsageStatus({ ...view(usage), effectiveSettings: { model: null, reroutedModel: null } }), 'unconfirmed');
+  assert.throws(() => completedUsageStatus(view(undefined)), /usage evidence/);
+  assert.throws(() => completedUsageStatus(view(usage, { ...usage, lastTotalTokens: 43 })), /usage evidence/);
+  for (const invalid of [
+    { freshness: 'stale' },
+    { model: 'model-a' },
+    { lastTotalTokens: -1 },
+    { modelContextWindow: null },
+    { freshness: 'unavailable' },
+    { reportedAt: 'not-a-time' },
+  ]) {
+    assert.throws(() => completedUsageStatus(view({ ...usage, ...invalid })), /usage evidence/);
+  }
+});
+
+test('alternate settings require confirmed execution on the original conversation', async () => {
+  const { verifyAlternateSettings } = await import(script);
+  const settings = { model: 'model-b', reasoningEffort: 'high' };
+  const turn = (effectiveSettings, conversationId = 'original') => ({
+    accepted: { conversationId },
+    view: { effectiveSettings },
+  });
+  const confirmed = { ...settings, confirmation: 'confirmed', reroutedModel: null };
+  assert.doesNotThrow(() => verifyAlternateSettings(turn(confirmed), 'original', settings));
+  assert.throws(() => verifyAlternateSettings(turn(confirmed, 'different'), 'original', settings), /alternate settings/);
+  for (const invalid of [
+    { confirmation: 'unconfirmed' },
+    { reasoningEffort: 'low' },
+    { model: 'model-a' },
+    { reroutedModel: 'model-a' },
+  ]) {
+    assert.throws(() => verifyAlternateSettings(turn({ ...confirmed, ...invalid }), 'original', settings), /alternate settings/);
+  }
+});

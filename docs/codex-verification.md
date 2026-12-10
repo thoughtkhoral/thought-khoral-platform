@@ -477,9 +477,11 @@ codes and absence of the targeted canary. Maya adds intervening public
 discussion. The operator restarts the worker through the approved local
 Compose procedure; the runner compares container start times and continues
 the same conversation, then creates a new session and checks that the initial
-public fact is available as a fresh authorized baseline. It records the
-selected/effective settings and usage from each task. A configured alternate
-setting is exercised on the same conversation. Any failed task records its
+public fact is available as a fresh authorized baseline. The runner checks that
+each task's usage matches its completed reply and records whether the reading
+is fresh, unavailable, or lacks a confirmed model match. When configured, the
+alternate case requires runtime confirmation of the requested model and effort
+on the same conversation. Any failed alternate task records its
 known safe broker failure code, fails the live gate, and retains partial
 evidence without reply text. The pinned profile cannot distinguish account
 model denial from its generic errors, so account access remains unclassified;

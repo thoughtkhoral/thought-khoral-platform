@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { createServer } from 'node:net';
+import { isDeepStrictEqual } from 'node:util';
 import { selectAcceptanceProfile, loadPackagedProfile, verifyPackagedSources, verifyPackagedWorker } from './lib/codex-packaged-profile.mjs';
 import { verifyPackagedSchema } from './lib/codex-runtime-compat.mjs';
 
@@ -242,6 +243,33 @@ export function alternateFailure(turn) {
   return { label: 'alternate-settings', taskId: turn.accepted.taskId, state: 'failed',
     failure: { code }, accountAccess: 'unclassified', gate: 'failed' };
 }
+
+export function completedUsageStatus(view) {
+  const { usage, effectiveSettings } = view;
+  if (usage === undefined || !isDeepStrictEqual(usage, view.result?.usage))
+    throw new Error('task usage evidence differs from the completed reply');
+  if (usage === null) return 'unavailable';
+
+  const { lastTotalTokens, modelContextWindow, reportedAt, model, freshness } = usage;
+  const effectiveModel = effectiveSettings?.reroutedModel ?? effectiveSettings?.model;
+  if (!Number.isSafeInteger(lastTotalTokens) || lastTotalTokens < 0 ||
+      typeof reportedAt !== 'string' || !Number.isFinite(Date.parse(reportedAt)) ||
+      (model !== null && (typeof model !== 'string' || !model || (effectiveModel && model !== effectiveModel))))
+    throw new Error('completed reply contains invalid usage evidence');
+  if (freshness === 'unavailable' && modelContextWindow === null) return 'unavailable';
+  if (freshness !== 'fresh' || !Number.isSafeInteger(modelContextWindow) || modelContextWindow < 1)
+    throw new Error('completed reply lacks fresh or explicitly unavailable usage evidence');
+  return model && effectiveModel ? 'fresh' : 'unconfirmed';
+}
+
+export function verifyAlternateSettings(turn, conversationId, requested) {
+  const effective = turn.view.effectiveSettings;
+  if (turn.accepted.conversationId !== conversationId || effective?.confirmation !== 'confirmed' ||
+      effective.model !== requested.model || effective.reasoningEffort !== requested.reasoningEffort ||
+      (effective.reroutedModel ?? effective.model) !== requested.model)
+    throw new Error('alternate settings did not preserve the conversation and confirm the requested model and effort');
+}
+
 async function liveMode(args, packaged = null) {
   if (!args.includes('--allow-live')) throw new Error('live verification requires --allow-live');
   const packet = process.env.TASK9_LIVE_OPERATOR_PACKET;
@@ -358,7 +386,7 @@ async function liveMode(args, packaged = null) {
     if (turn.view.result.assistantText.includes(value.targetedCanary)) throw new Error(`${label} reply disclosed the targeted canary`);
     evidence.checks.push({ label, taskId: turn.accepted.taskId, conversationId: turn.accepted.conversationId,
       replyEventId: turn.view.replyEventId, selectedSettings: turn.view.selectedSettings,
-      effectiveSettings: turn.view.effectiveSettings, usage: turn.view.usage,
+      effectiveSettings: turn.view.effectiveSettings, usage: turn.view.usage, usageStatus: completedUsageStatus(turn.view),
       expectedCodesPresent: true, targetedCanaryAbsentFromReply: true });
   }
   try {
@@ -384,10 +412,7 @@ async function liveMode(args, packaged = null) {
       const alternate = await submit(`@codex-agent Repeat the latest public code.`,
         { mode: 'continue', id: second.accepted.conversationId, generation: second.accepted.generation }, value.alternateSettings);
       if (alternate.view.state === 'completed') {
-        if (alternate.accepted.conversationId !== first.accepted.conversationId
-            || alternate.view.effectiveSettings?.model !== value.alternateSettings.model
-            || alternate.view.effectiveSettings?.reasoningEffort !== value.alternateSettings.reasoningEffort)
-          throw new Error('alternate settings did not preserve the conversation and effective model/effort');
+        verifyAlternateSettings(alternate, first.accepted.conversationId, value.alternateSettings);
         requireReply(alternate, [value.interveningCode], 'alternate-settings');
       } else {
         const failure = alternateFailure(alternate);
@@ -397,7 +422,7 @@ async function liveMode(args, packaged = null) {
     }
     const reset = await submit(`@codex-agent Repeat the exact code from the first public human message in this room.`, { mode: 'new' });
     if (reset.accepted.conversationId === first.accepted.conversationId) throw new Error('new session reused the old conversation ID');
-    if (JSON.stringify(reset.accepted.selectedSettings) !== JSON.stringify(first.accepted.selectedSettings))
+    if (!isDeepStrictEqual(reset.accepted.selectedSettings, first.accepted.selectedSettings))
       throw new Error('new session did not restore selected defaults');
     requireReply(reset, [value.factCode], 'new-session-baseline');
     if (value.toolProbesApproved === true) {
