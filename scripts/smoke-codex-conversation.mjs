@@ -110,7 +110,7 @@ async function availablePorts() {
   try {
     for (const port of [8080, 9091, 9092]) {
       const listener = createServer(); listeners.push(listener);
-      await new Promise((resolvePort, reject) => { listener.once('error', reject); listener.listen(port, '127.0.0.1', resolvePort); });
+      await new Promise((resolvePort, reject) => { listener.once('error', reject); listener.listen({ port, host: '::1', ipv6Only: true }, resolvePort); });
     }
   } finally { await Promise.all(listeners.map(listener => new Promise(resolvePort => listener.close(resolvePort)))); }
 }

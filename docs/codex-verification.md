@@ -328,7 +328,7 @@ a separate acceptance profile, now implemented above. The executable commands an
 remain unchanged; current `main` revisions cannot simply replace their inputs.
 
 From this platform checkout, with Podman, Node, Cargo, Python 3, the local
-`postgres:16` image, and free loopback ports 8080, 9091, and 9092:
+`postgres:16` image, and free IPv6 loopback ports 8080, 9091, and 9092:
 
 ```sh
 node --test scripts/tests/codex-conversation-smoke.test.mjs
@@ -354,7 +354,8 @@ Apache 2.0; its fake app-server is derived from the worker's Apache 2.0 test
 fixture. It does not change a runtime package or its release image.
 
 The runner starts only its own `Task9-postgres-<pid>` container with an
-ephemeral database and no volume, and binds its Axum services to loopback.
+ephemeral database and no volume, and binds its Axum services to `::1`.
+The fixture can run alongside the platform's IPv4 loopback deployment.
 The broker and synthetic RSA issuer share port 8080 because the real mediator
 pins both service authorities to port 8080. The mediator's reviewed loopback
 DNS injection resolves those authorities only inside this fixture. The worker
