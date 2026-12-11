@@ -120,7 +120,14 @@ packaged-stack, rendered-browser or live-provider acceptance. See the
 
 ## Start and verify
 
+The Compose stack declares the logical volume `thought-khoral-postgres-data` as
+external and maps it to the physical volume `n2n_postgres-data` by default
+(override with `THOUGHT_KHORAL_POSTGRES_VOLUME`). Create that volume when it is
+absent; `podman-compose up` does not create it, and `podman-compose down` does
+not delete it.
+
 ```sh
+podman volume exists n2n_postgres-data || podman volume create n2n_postgres-data
 podman-compose up --build -d
 bash scripts/smoke.sh
 bash scripts/validate-kube.sh
