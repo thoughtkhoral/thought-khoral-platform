@@ -23,7 +23,7 @@ use std::{
     env,
     ffi::OsString,
     future::Future,
-    net::{IpAddr, Ipv4Addr},
+    net::{IpAddr, Ipv6Addr},
     path::{Path, PathBuf},
     pin::Pin,
     sync::Arc,
@@ -107,7 +107,7 @@ impl CatalogQuery for LoopbackCatalog {
     fn page<'a>(&'a self, _agent: Uuid, _cursor: Option<String>, _limit: usize)
         -> Pin<Box<dyn Future<Output=std::result::Result<Value,ConversationError>> + Send + 'a>> {
         Box::pin(async move {
-            let response = self.0.get("http://127.0.0.1:9092/internal/agent-conversations/v1/models")
+            let response = self.0.get("http://[::1]:9092/internal/agent-conversations/v1/models")
                 .bearer_auth(BRIDGE_SECRET).send().await.map_err(|_| ConversationError::RuntimeUnavailable)?;
             if !response.status().is_success() { return Err(ConversationError::RuntimeUnavailable); }
             response.json().await.map_err(|_| ConversationError::RuntimeUnavailable)
@@ -178,7 +178,7 @@ fn gateway_config() -> GatewayConfig {
 }
 fn loopback_worker() -> WorkerClient {
     WorkerClient::with_loopback_dns(INVOCATION_SECRET.into(), admission(),
-        IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap()
+        IpAddr::V6(Ipv6Addr::LOCALHOST)).unwrap()
 }
 fn state() -> PathBuf { PathBuf::from(env::var("TASK9_STATE_DIR").expect("Task9 state")) }
 
@@ -207,13 +207,13 @@ async fn worker_child() -> Result<()> {
     if env::var("TASK9_SCENARIO").as_deref() == Ok("hold_send") {
         router = router.layer(middleware::from_fn(hold_send));
     }
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 9091)).await?;
+    let listener = TcpListener::bind((Ipv6Addr::LOCALHOST, 9091)).await?;
     axum::serve(listener, router).await?;
     Ok(())
 }
 async fn mediator_once() -> Result<()> {
     let config = gateway_config();
-    let room = RoomGatewayClient::from_config_with_loopback_dns(&config, IpAddr::V4(Ipv4Addr::LOCALHOST))?;
+    let room = RoomGatewayClient::from_config_with_loopback_dns(&config, IpAddr::V6(Ipv6Addr::LOCALHOST))?;
     let dispatcher = ConversationDispatcher::new(room, loopback_worker(), state().join("mediator"), "Task9-mediator".into())?;
     let processed = dispatcher.run_once().await?;
     println!("Task9 mediator processed={processed}");
@@ -235,13 +235,13 @@ fn turn(room: Uuid, text: &str, conversation: Value, settings: Option<Value>) ->
     value
 }
 async fn post_json(client: &Client, path: &str, token: &str, body: &Value) -> Result<(reqwest::StatusCode,Value)> {
-    let response = client.post(format!("http://127.0.0.1:8080{path}"))
+    let response = client.post(format!("http://[::1]:8080{path}"))
         .bearer_auth(token).json(body).send().await?;
     let status = response.status();
     Ok((status, response.json().await.unwrap_or(Value::Null)))
 }
 async fn get(client: &Client, path: &str, token: &str) -> Result<(reqwest::StatusCode,Value)> {
-    let response = client.get(format!("http://127.0.0.1:8080{path}"))
+    let response = client.get(format!("http://[::1]:8080{path}"))
         .bearer_auth(token).send().await?;
     let status = response.status();
     Ok((status, response.json().await.unwrap_or(Value::Null)))
@@ -316,7 +316,7 @@ impl Drop for NativeGroup {
 }
 async fn wait_for_worker(client: &Client) -> Result<()> {
     for _ in 0..100 {
-        if client.get("http://127.0.0.1:9091/.well-known/agent-card.json")
+        if client.get("http://[::1]:9091/.well-known/agent-card.json")
             .bearer_auth(INVOCATION_SECRET).send().await.is_ok_and(|r| r.status().is_success()) { return Ok(()); }
         sleep(Duration::from_millis(50)).await;
     }
@@ -383,7 +383,7 @@ async fn worker_boundary(
     stop_child(worker).await?;
     native.stop()?;
     *worker = spawn_worker(client, "usage").await?;
-    let response = client.get(format!("http://127.0.0.1:9091/control/v1/receipts/{}", accepted["taskId"].as_str().unwrap()))
+    let response = client.get(format!("http://[::1]:9091/control/v1/receipts/{}", accepted["taskId"].as_str().unwrap()))
         .bearer_auth(INVOCATION_SECRET).send().await?;
     if expected_phase.is_some() {
         let receipt: Value = response.json().await?;
@@ -421,7 +421,7 @@ async fn mediator_boundary(
         .filter(|r| r["request"]["method"] == "turn/start").count();
     let mut mediator = Command::new(env::current_exe()?).arg("--mediator-once").kill_on_drop(true).spawn()?;
     wait_for_file(&gate.marker(task)).await?;
-    let worker_receipt: Value = client.get(format!("http://127.0.0.1:9091/control/v1/receipts/{task}"))
+    let worker_receipt: Value = client.get(format!("http://[::1]:9091/control/v1/receipts/{task}"))
         .bearer_auth(INVOCATION_SECRET).send().await?.json().await?;
     assert_eq!(worker_receipt["phase"], "completed", "{phase:?}");
     assert!(worker_receipt["acknowledgement"].is_null(), "{phase:?}");
@@ -435,7 +435,7 @@ async fn mediator_boundary(
     let (_, view) = get(client, &format!("/api/agent-conversations/v1/rooms/{room}/tasks/{task}"), &token).await?;
     assert_eq!(view["state"], "completed", "{phase:?}: {view}");
     assert!(!view["replyEventId"].is_null());
-    let worker_receipt: Value = client.get(format!("http://127.0.0.1:9091/control/v1/receipts/{task}"))
+    let worker_receipt: Value = client.get(format!("http://[::1]:9091/control/v1/receipts/{task}"))
         .bearer_auth(INVOCATION_SECRET).send().await?.json().await?;
     assert_eq!(worker_receipt["acknowledgement"]["replyEventId"], view["replyEventId"]);
     let mediator_record: Value = serde_json::from_slice(&std::fs::read(state().join("mediator").join(format!("{task}.json")))?)?;
@@ -448,7 +448,7 @@ async fn mediator_boundary(
     Ok(())
 }
 async fn worker_receipt(client: &Client, task: &str) -> Result<Value> {
-    Ok(client.get(format!("http://127.0.0.1:9091/control/v1/receipts/{task}"))
+    Ok(client.get(format!("http://[::1]:9091/control/v1/receipts/{task}"))
         .bearer_auth(INVOCATION_SECRET).send().await?.error_for_status()?.json().await?)
 }
 fn native_turn_count() -> Result<usize> {
@@ -483,7 +483,7 @@ async fn rejected_completion_recovery(
     sleep((expires_at - Utc::now()).to_std().unwrap_or_default() + Duration::from_millis(100)).await;
     // Submit the actual persisted completion through the authenticated broker API
     // after expiry. Broker transaction rejects it and stores a terminal failure.
-    let rejected = client.post(format!("http://127.0.0.1:8080/internal/agent-conversations/v1/tasks/{task}/updates"))
+    let rejected = client.post(format!("http://[::1]:8080/internal/agent-conversations/v1/tasks/{task}/updates"))
         .bearer_auth(issuer.token("service-account-thought-khoral-agent-gateway".into(), None, None))
         .header("x-thought-khoral-lease-token", record["lease"].as_str().unwrap())
         .json(&record["update"]).send().await?;
@@ -638,7 +638,7 @@ async fn defaults_read(client: &Client, pool: &PgPool, room: Uuid, token: &str) 
     let native_before = native_turn_count()?;
     let records_before = native_records(&state().join("native-requests.jsonl"))?;
     let threads_before = records_before.iter().filter(|r| r["request"]["method"] == "thread/start").count();
-    let path = format!("http://127.0.0.1:8080/api/agent-conversations/v1/rooms/{room}/agents/{CODEX_AGENT_ID}/defaults");
+    let path = format!("http://[::1]:8080/api/agent-conversations/v1/rooms/{room}/agents/{CODEX_AGENT_ID}/defaults");
     for auth in [false, true] {
         let mut request = client.get(&path);
         if auth { request = request.bearer_auth(token); }
@@ -670,7 +670,7 @@ async fn ui_child(client: &Client, gateway: &GatewayState, room: Uuid, token: &s
     let mut command = Command::new("npm");
     command.args(["test", "--", "src/features/room/CodexDefaults.composed.test.tsx"])
         .current_dir(env::var("TASK9_UI_REPO")?).env("RUN_CODEX_DEFAULTS_COMPOSED", "1")
-        .env("CODEX_DEFAULTS_BROKER_ORIGIN", "http://127.0.0.1:8080")
+        .env("CODEX_DEFAULTS_BROKER_ORIGIN", "http://[::1]:8080")
         .env("CODEX_DEFAULTS_ROOM_ID", room.to_string()).env("CODEX_DEFAULTS_TOKEN", token)
         .env("CODEX_DEFAULTS_PHASE", phase).env("CODEX_DEFAULTS_EVIDENCE_FILE", &evidence)
         .env("CODEX_DEFAULTS_MODEL_SELECTION", capabilities.0.to_string())
@@ -814,10 +814,10 @@ async fn migrate(pool: &PgPool, broker: &Path) -> Result<()> {
     Ok(())
 }
 async fn parent() -> Result<()> {
-    // Fail before outbound fixture requests if a fixed production authority is occupied.
-    let broker_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 8080)).await?;
-    let catalog_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 9092)).await?;
-    let worker_preflight = TcpListener::bind((Ipv4Addr::LOCALHOST, 9091)).await?;
+    // Use IPv6 loopback for the fixture on hosts with IPv4 deployments.
+    let broker_listener = TcpListener::bind((Ipv6Addr::LOCALHOST, 8080)).await?;
+    let catalog_listener = TcpListener::bind((Ipv6Addr::LOCALHOST, 9092)).await?;
+    let worker_preflight = TcpListener::bind((Ipv6Addr::LOCALHOST, 9091)).await?;
     drop(worker_preflight);
     let pool = PgPool::connect(&env::var("TASK9_DATABASE_URL")?).await?;
     migrate(&pool, Path::new(&env::var("TASK9_BROKER_REPO")?)).await?;
@@ -841,8 +841,8 @@ async fn parent() -> Result<()> {
     let catalog_task = tokio::spawn(async move { axum::serve(catalog_listener, catalog_router).await });
     let mut worker = spawn_worker(&client, "usage").await?;
     for (label, url, secret) in [
-        ("worker catalog", "http://127.0.0.1:9091/control/v1/models", INVOCATION_SECRET),
-        ("mediator catalog", "http://127.0.0.1:9092/internal/agent-conversations/v1/models", BRIDGE_SECRET),
+        ("worker catalog", "http://[::1]:9091/control/v1/models", INVOCATION_SECRET),
+        ("mediator catalog", "http://[::1]:9092/internal/agent-conversations/v1/models", BRIDGE_SECRET),
     ] {
         let response = client.get(url).bearer_auth(secret).send().await?;
         assert_eq!(response.status(), reqwest::StatusCode::OK, "{label}");
@@ -993,11 +993,11 @@ async fn parent() -> Result<()> {
     assert_eq!(status, reqwest::StatusCode::OK);
     assert!(before_reset_view["conversation"]["usage"].is_null(), "fresh session must reset usage to unavailable");
     run_mediator().await?;
-    let first_receipt: Value = client.get(format!("http://127.0.0.1:9091/control/v1/receipts/{}", accepted["taskId"].as_str().unwrap()))
+    let first_receipt: Value = client.get(format!("http://[::1]:9091/control/v1/receipts/{}", accepted["taskId"].as_str().unwrap()))
         .bearer_auth(INVOCATION_SECRET).send().await?.json().await?;
-    let continued_receipt: Value = client.get(format!("http://127.0.0.1:9091/control/v1/receipts/{}", continued["taskId"].as_str().unwrap()))
+    let continued_receipt: Value = client.get(format!("http://[::1]:9091/control/v1/receipts/{}", continued["taskId"].as_str().unwrap()))
         .bearer_auth(INVOCATION_SECRET).send().await?.json().await?;
-    let reset_receipt: Value = client.get(format!("http://127.0.0.1:9091/control/v1/receipts/{}", reset_accepted["taskId"].as_str().unwrap()))
+    let reset_receipt: Value = client.get(format!("http://[::1]:9091/control/v1/receipts/{}", reset_accepted["taskId"].as_str().unwrap()))
         .bearer_auth(INVOCATION_SECRET).send().await?.json().await?;
     assert_eq!(first_receipt["runtimeBinding"]["threadId"], continued_receipt["runtimeBinding"]["threadId"]);
     assert_ne!(first_receipt["runtimeBinding"]["threadId"], reset_receipt["runtimeBinding"]["threadId"]);

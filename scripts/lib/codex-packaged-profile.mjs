@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 
 const profileAnchors = new Map([
   ['packaged-v1.1', '7106f7e41a6bc13feab8a0b51fccde9b47fefca2d63980d551ed929eac1c1a71'],
-  ['packaged-v1.1-runtime-compat', '14c5a784a1f6d8c944f25570f1b0dda741831178348ad7052ecb7301529d2f0c'],
+  ['packaged-v1.1-runtime-compat', '73851ec43274446452822f14fda06cfef217e79b5118ab91e1bcda8c2e5253db'],
 ]);
 
 export function loadPackagedProfile(id = 'packaged-v1.1') {
@@ -56,11 +56,18 @@ export function selectAcceptanceProfile(args) {
 }
 
 export function validatePackagedProfile(p) {
-  requireValue(keysEqual(p, ['id', 'profileVersion', 'cliVersion', 'platform', 'revisions', 'contract', 'worker']), 'closed acceptance profile required');
+  const compatibility = p?.id === 'packaged-v1.1-runtime-compat';
+  requireValue(keysEqual(p, ['id', 'profileVersion', 'cliVersion', 'platform', 'revisions', 'contract', 'worker',
+    ...(compatibility ? ['broker'] : [])]), 'closed acceptance profile required');
   requireValue(profileAnchors.has(p.id) && p.profileVersion === 'thought-khoral.agent-conversation.v1'
     && p.cliVersion === '0.160.0' && p.platform === 'linux/arm64', 'acceptance profile identity mismatch');
   requireValue(keysEqual(p.revisions, Object.keys(components)) && Object.values(p.revisions).every(commit), 'exact component revisions required');
   requireValue(isDeepStrictEqual(p.contract, contract) && p.revisions.contracts === contract.commit, 'published release provenance mismatch');
+  if (compatibility) {
+    requireValue(keysEqual(p.broker, ['imageId']) && typeof p.broker.imageId === 'string'
+      && imageId(p.broker.imageId) === p.broker.imageId
+      && p.broker.imageId !== 'sha256:' + '0'.repeat(64), 'broker provenance mismatch');
+  }
   requireValue(keysEqual(p.worker, ['imageId', ...Object.keys(workerBytes)])
     && typeof p.worker.imageId === 'string' && /^sha256:[0-9a-f]{64}$/.test(p.worker.imageId)
     && p.worker.imageId !== 'sha256:' + '0'.repeat(64)
@@ -73,6 +80,7 @@ export function validatePackagedPacket(p, value, platformRevision) {
   if (p.id === 'packaged-v1.1-runtime-compat') {
     requireValue(typeof value.postgresContainer === 'string'
       && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value.postgresContainer), 'invalid database container in compatibility packet');
+    requireValue(value.brokerImageDigest === p.broker.imageId, 'operator packet differs from reviewed broker image');
   }
   requireValue(commit(platformRevision) && value.acceptanceProfile === p.id && value.profileVersion === p.profileVersion
     && value.platform === p.platform && value.contractTag === p.contract.tag && value.cliVersion === p.cliVersion

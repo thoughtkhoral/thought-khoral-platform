@@ -7,6 +7,10 @@
   "agentId": "74686f75-6768-746b-686f-72616c000004",
   "mayaTokenFile": "/private/tmp/Task9-live-maya.token",
   "leoTokenFile": "/private/tmp/Task9-live-leo.token",
+  "fixtureActorIds": {
+    "maya": "00000000-0000-4000-8000-000000000001",
+    "leo": "00000000-0000-4000-8000-000000000002"
+  },
   "factCode": "Task9-REPLACE-UNIQUE-PUBLIC-FACT",
   "correctionCode": "Task9-REPLACE-UNIQUE-PUBLIC-CORRECTION",
   "interveningCode": "Task9-REPLACE-UNIQUE-INTERVENING-FACT",

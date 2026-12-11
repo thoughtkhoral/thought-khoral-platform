@@ -8,22 +8,24 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadPackagedProfile, selectAcceptanceProfile, validatePackagedPacket } from '../lib/codex-packaged-profile.mjs';
 const id = 'packaged-v1.1-runtime-compat';
-const source = '423d4e84985eb535caa66c7522c4191c6dbccad6';
-const image = 'sha256:1ac229b25167845b4d7cec217304f3064b02d65d60c53f35b07c5ae3e3683b3b';
+const source = '7efe32478adc5f8489897099296cb01af41d985d';
+const image = 'sha256:59fc4580db8d12d6b493036b9055acd26f844dbac73f4ddede43a8bced602332';
+const brokerImage = 'sha256:b0b30dc4a3ad5bd17df1effd74009b9249320ef1a89fc936ef0b7b5fa45eb94f';
 const platform = '7'.repeat(40);
 const packet = p => ({ acceptanceProfile: p.id, profileVersion: p.profileVersion, platform: p.platform,
   contractTag: p.contract.tag, cliVersion: p.cliVersion, workerImageDigest: p.worker.imageId,
   contract: structuredClone(p.contract), worker: structuredClone(p.worker), revisions: { ...p.revisions, platform },
-  ...(p.id === id ? { postgresContainer: 'task9-postgres-clone' } : {}) });
+  ...(p.id === id ? { brokerImageDigest: p.broker.imageId, postgresContainer: 'task9-postgres-clone' } : {}) });
 
-test('separate anchored compatibility profile changes only approved worker source/image and identity', () => {
+test('compatibility profile pins the reviewed worker and broker sources and images', () => {
   const old = loadPackagedProfile();
   const current = loadPackagedProfile(id);
   assert.equal(current.profile.id, id);
   assert.equal(current.profile.revisions.worker, source);
   assert.equal(current.profile.worker.imageId, image);
-  assert.deepEqual(current.profile, { ...old.profile, id, revisions: { ...old.profile.revisions, worker: source },
-    worker: { ...old.profile.worker, imageId: image } });
+  assert.deepEqual(current.profile, { ...old.profile, id, revisions: { ...old.profile.revisions,
+    broker: '12394857f31bc90bcdafd77c7c376dcce53d1bc3', worker: source },
+    broker: { imageId: brokerImage }, worker: { ...old.profile.worker, imageId: image } });
   assert.equal(old.sha256, '7106f7e41a6bc13feab8a0b51fccde9b47fefca2d63980d551ed929eac1c1a71');
   const raw = readFileSync(new URL('../fixtures/codex-conversation/packaged-v1.1-runtime-compat-pins.json', import.meta.url));
   assert.equal(current.sha256, createHash('sha256').update(raw).digest('hex'));
@@ -45,6 +47,10 @@ test('cross-profile packets and missing or malformed compatibility database targ
   assert.doesNotThrow(() => validatePackagedPacket(current, packet(current), platform));
   assert.throws(() => validatePackagedPacket(current, packet(old), platform));
   assert.throws(() => validatePackagedPacket(old, packet(current), platform));
+  for (const digest of [undefined, null, 'sha256:' + 'a'.repeat(64)]) {
+    assert.throws(() => validatePackagedPacket(current, { ...packet(current), brokerImageDigest: digest }, platform),
+      /reviewed broker image/);
+  }
   for (const target of [undefined, null, '', '-bad', 'x;bad', 'x/y', 'x'.repeat(129)]) {
     assert.throws(() => validatePackagedPacket(current, { ...packet(current), postgresContainer: target }, platform));
   }
@@ -71,7 +77,9 @@ test('only compatibility profile invokes the bounded schema hook and refuses mis
 test('selected compatibility CLI checks schema before terminal/provider gate and rejects profile mismatch early', () => {
   const p = loadPackagedProfile(id).profile;
   const directory = mkdtempSync(join(tmpdir(), 'compat-preflight-'));
-  const token = sub => 'synthetic.' + Buffer.from(JSON.stringify({ sub, n2n_role: 'human', padding: 'x'.repeat(100) })).toString('base64url') + '.synthetic';
+  const token = sub => 'synthetic.' + Buffer.from(JSON.stringify({
+    sub, n2n_role: 'human', iss: 'http://localhost:8081/realms/thought-khoral', exp: Math.floor(Date.now() / 1000) + 300,
+  })).toString('base64url') + '.synthetic';
   try {
     const bin = join(directory, 'bin'); mkdirSync(bin);
     const log = join(directory, 'engine.jsonl');
@@ -90,6 +98,7 @@ test('selected compatibility CLI checks schema before terminal/provider gate and
       agentId: '74686f75-6768-746b-686f-72616c000004', workerContainer: 'synthetic-worker',
       factCode: 'Task9-fact-12345678', correctionCode: 'Task9-correction-12345678',
       interveningCode: 'Task9-intervening-12345678', targetedCanary: 'Task9-targeted-12345678',
+      fixtureActorIds: { maya: '11111111-1111-4111-8111-111111111111', leo: '22222222-2222-4222-8222-222222222222' },
       mayaTokenFile: join(directory, 'maya.token'), leoTokenFile: join(directory, 'leo.token'), evidenceFile: join(directory, 'evidence.json') };
     writeFileSync(value.mayaTokenFile, token('11111111-1111-4111-8111-111111111111'), { mode: 0o600 });
     writeFileSync(value.leoTokenFile, token('22222222-2222-4222-8222-222222222222'), { mode: 0o600 });
@@ -98,6 +107,16 @@ test('selected compatibility CLI checks schema before terminal/provider gate and
       '--live', '--allow-live', '--acceptance-profile', id], { encoding: 'utf8',
       env: { PATH: bin, ...env, ...extra, TASK9_LIVE_OPERATOR_PACKET: operator } });
     writeFileSync(operator, JSON.stringify(value), { mode: 0o600 });
+    for (const invalidActors of [undefined, null, { maya: value.fixtureActorIds.maya }, {
+      maya: value.fixtureActorIds.leo, leo: value.fixtureActorIds.maya,
+    }]) {
+      writeFileSync(operator, JSON.stringify({ ...value, fixtureActorIds: invalidActors }));
+      const invalidResult = run();
+      assert.match(invalidResult.stderr, /fixture identities/);
+      assert.equal(existsSync(log), false);
+      assert.equal(existsSync(value.evidenceFile), false);
+    }
+    writeFileSync(operator, JSON.stringify(value));
     let result = run();
     assert.match(result.stderr, /interactive operator terminal/);
     let observed = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);

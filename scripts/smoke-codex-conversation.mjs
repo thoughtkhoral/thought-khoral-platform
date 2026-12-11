@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Provider-free composed conversation verification. See docs/codex-verification.md.
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, readdirSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readSync, writeFileSync, mkdirSync, rmSync, statSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, readdirSync, existsSync, constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, basename, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { createServer } from 'node:net';
+import { isDeepStrictEqual } from 'node:util';
 import { selectAcceptanceProfile, loadPackagedProfile, verifyPackagedSources, verifyPackagedWorker } from './lib/codex-packaged-profile.mjs';
 import { verifyPackagedSchema } from './lib/codex-runtime-compat.mjs';
 
@@ -109,7 +110,7 @@ async function availablePorts() {
   try {
     for (const port of [8080, 9091, 9092]) {
       const listener = createServer(); listeners.push(listener);
-      await new Promise((resolvePort, reject) => { listener.once('error', reject); listener.listen(port, '127.0.0.1', resolvePort); });
+      await new Promise((resolvePort, reject) => { listener.once('error', reject); listener.listen({ port, host: '::1', ipv6Only: true }, resolvePort); });
     }
   } finally { await Promise.all(listeners.map(listener => new Promise(resolvePort => listener.close(resolvePort)))); }
 }
@@ -180,17 +181,61 @@ export function privatePath(path, label, { output = false } = {}) {
 }
 function readToken(path) {
   const canonical = privatePath(path, 'live token file');
-  const token = readFileSync(canonical, 'utf8').trim();
+  // Recheck the opened file so an atomic replacement cannot bypass the path check.
+  const fd = openSync(canonical, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  let token;
+  try {
+    const metadata = fstatSync(fd);
+    if (!metadata.isFile() || (metadata.mode & 0o077) !== 0 || metadata.uid !== process.getuid())
+      throw new Error('live token file must be an owner-only private regular file');
+    const bytes = Buffer.alloc(16386);
+    const size = readSync(fd, bytes, 0, bytes.length, 0);
+    if (size !== metadata.size || size === bytes.length) throw new Error('invalid live token file');
+    token = bytes.toString('utf8', 0, size).trim();
+  } finally { closeSync(fd); }
   if (token.length < 100 || token.length > 16384 || /\s/.test(token)) throw new Error('invalid live token file');
   let claims;
   try { claims = JSON.parse(Buffer.from(token.split('.')[1] || '', 'base64url').toString('utf8')); }
   catch { throw new Error('invalid live token claims'); }
-  if (!uuid(claims.sub) || claims.n2n_role !== 'human') throw new Error('live tokens must be distinct human room credentials');
-  return { token, actorId: claims.sub };
+  if (!claims || !uuid(claims.sub) || claims.n2n_role !== 'human') throw new Error('live tokens must be distinct human room credentials');
+  if (typeof claims.iss !== 'string' || !claims.iss || !Number.isSafeInteger(claims.exp) || claims.exp <= 0)
+    throw new Error('live tokens require an issuer and expiry');
+  return { token, canonical, actorId: claims.sub, issuer: claims.iss, expiresAt: claims.exp };
+}
+
+const brokerRequestTimeoutMs = 10_000;
+
+export function bindLiveToken(path) {
+  const { canonical, actorId, issuer } = readToken(path);
+  const currentToken = () => {
+    const current = readToken(path);
+    if (current.canonical !== canonical || current.actorId !== actorId || current.issuer !== issuer)
+      throw new Error('live token path or fixture identity changed');
+    return current;
+  };
+  const fresh = current => current.expiresAt * 1000 > Date.now() + brokerRequestTimeoutMs;
+  return {
+    actorId,
+    async forRequest(refresh) {
+      let current = currentToken();
+      if (!fresh(current)) {
+        await refresh();
+        current = currentToken();
+        if (!fresh(current)) throw new Error('fresh live token required before sending the broker request');
+      }
+      return current.token;
+    },
+  };
 }
 const failureCodes = new Set(['invalid_task_input', 'forbidden', 'conversation_busy', 'conversation_stale',
   'context_mismatch', 'context_too_large', 'runtime_unavailable', 'authentication_required',
   'session_unavailable', 'timeout', 'conversation_interrupted', 'execution_failed', 'duplicate_conflict']);
+export function readWorkerStart(container, execute = command) {
+  const started = JSON.parse(execute('podman', ['inspect', '--format', '{{json .State.StartedAt}}', container]));
+  if (typeof started !== 'string' || !started) throw new Error('worker start time unavailable');
+  return started;
+}
+
 export function alternateFailure(turn) {
   const code = failureCodes.has(turn.view.failure?.code) ? turn.view.failure.code : 'unknown';
   // The pinned profile has no account/model-specific denial code. In particular,
@@ -198,6 +243,117 @@ export function alternateFailure(turn) {
   return { label: 'alternate-settings', taskId: turn.accepted.taskId, state: 'failed',
     failure: { code }, accountAccess: 'unclassified', gate: 'failed' };
 }
+
+export function completedUsageStatus(view) {
+  const { usage, effectiveSettings } = view;
+  if (usage === undefined || !isDeepStrictEqual(usage, view.result?.usage))
+    throw new Error('task usage evidence differs from the completed reply');
+  if (usage === null) return 'unavailable';
+
+  const { lastTotalTokens, modelContextWindow, reportedAt, model, freshness } = usage;
+  const effectiveModel = effectiveSettings?.reroutedModel ?? effectiveSettings?.model;
+  if (!Number.isSafeInteger(lastTotalTokens) || lastTotalTokens < 0 ||
+      typeof reportedAt !== 'string' || !Number.isFinite(Date.parse(reportedAt)) ||
+      (model !== null && (typeof model !== 'string' || !model || (effectiveModel && model !== effectiveModel))))
+    throw new Error('completed reply contains invalid usage evidence');
+  if (freshness === 'unavailable' && modelContextWindow === null) return 'unavailable';
+  if (freshness !== 'fresh' || !Number.isSafeInteger(modelContextWindow) || modelContextWindow < 1)
+    throw new Error('completed reply lacks fresh or explicitly unavailable usage evidence');
+  return model && effectiveModel ? 'fresh' : 'unconfirmed';
+}
+
+function hasSettingsPair(settings) {
+  return typeof settings?.model === 'string' && settings.model.length > 0 &&
+    typeof settings.reasoningEffort === 'string' && settings.reasoningEffort.length > 0;
+}
+
+function sameSettingsPair(a, b) {
+  return a.model === b.model && a.reasoningEffort === b.reasoningEffort;
+}
+
+function confirmedSettings(effective, selected) {
+  return effective?.confirmation === 'confirmed' && sameSettingsPair(effective, selected) &&
+    (effective.reroutedModel ?? effective.model) === selected.model;
+}
+
+export function verifyAlternateSettings(turn, conversationId, requested) {
+  if (turn.accepted.conversationId !== conversationId || !confirmedSettings(turn.view.effectiveSettings, requested))
+    throw new Error('alternate settings did not preserve the conversation and confirm the requested model and effort');
+}
+
+export async function submitAlternateTurn(prior, requested, submit) {
+  const selected = prior.accepted.selectedSettings;
+  if (!hasSettingsPair(requested)) throw new Error('alternate settings require a model and reasoning effort');
+  if (!hasSettingsPair(selected) || !isDeepStrictEqual(selected, prior.view.selectedSettings))
+    throw new Error('alternate settings require the preceding turn selection');
+  if (sameSettingsPair(selected, requested)) throw new Error('alternate settings must change the preceding model or reasoning effort');
+  return submit('@codex-agent Repeat the latest public code.',
+    { mode: 'continue', id: prior.accepted.conversationId, generation: prior.accepted.generation }, requested);
+}
+
+export function verifyFreshReset(baseline, reset) {
+  const previousId = baseline.accepted.conversationId;
+  const freshId = reset.accepted.conversationId;
+  if (typeof previousId !== 'string' || !previousId || typeof freshId !== 'string' || !freshId)
+    throw new Error('baseline or new session conversation ID missing');
+  if (freshId === previousId) throw new Error('new session reused the old conversation ID');
+  const selected = baseline.accepted.selectedSettings;
+  if (!hasSettingsPair(selected) || !isDeepStrictEqual(selected, baseline.view.selectedSettings) ||
+      !isDeepStrictEqual(selected, reset.accepted.selectedSettings) || !isDeepStrictEqual(selected, reset.view.selectedSettings))
+    throw new Error('new session did not restore selected defaults');
+  if (!confirmedSettings(reset.view.effectiveSettings, selected))
+    throw new Error('new session did not confirm the baseline model and effort');
+}
+
+export function verifyLiveRoomMessage(events, { label, roomId, actorId, agentId, code, delivery, afterSequence }) {
+  // The operator packet has already restricted the code to letters, digits and hyphens.
+  const exactCode = new RegExp(`(?:^|[^A-Za-z0-9-])${code}(?:$|[^A-Za-z0-9-])`);
+  const matches = events.filter(event => event?.eventType === 'message.created' &&
+    typeof event.payload?.text === 'string' && exactCode.test(event.payload.text));
+  const [event] = matches;
+  const audience = event?.payload.audienceIds;
+  const matchesDelivery = event?.payload.delivery === delivery && Array.isArray(audience) &&
+    (delivery === 'room' ? audience.length === 0 :
+      audience.length > 1 && audience.every(uuid) && new Set(audience).size === audience.length &&
+      audience.includes(actorId) && !audience.includes(agentId));
+  if (matches.length !== 1 || event.contractVersion !== 'n2n.room.v1' || event.roomId !== roomId ||
+      event.actor?.role !== 'human' || event.actor.id !== actorId || !uuid(event.eventId) ||
+      !Number.isSafeInteger(event.sequence) || event.sequence <= afterSequence || !matchesDelivery)
+    throw new Error(`${label} could not be corroborated in authenticated room history`);
+  return { label, eventId: event.eventId, actorId, sequence: event.sequence, delivery, audienceIds: audience };
+}
+
+export async function readLiveRoomReplay(origin, roomId, token, afterSequence = 0) {
+  const url = new URL('/ws', origin);
+  url.protocol = 'ws:';
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url, { headers: { Authorization: `Bearer ${token}` } });
+    const id = randomUUID();
+    const finish = (error, events) => {
+      clearTimeout(timer);
+      socket.close();
+      if (error) reject(error);
+      else resolve(events);
+    };
+    const fail = () => finish(new Error('authenticated room history replay failed'));
+    const timer = setTimeout(fail, brokerRequestTimeoutMs);
+    socket.addEventListener('error', fail, { once: true });
+    socket.addEventListener('close', fail, { once: true });
+    socket.addEventListener('open', () => socket.send(JSON.stringify({
+      id, jsonrpc: '2.0', method: 'room.join',
+      params: { contractVersion: 'n2n.room.v1', occurredAt: new Date().toISOString(),
+        requestId: randomUUID(), roomId, afterSequence },
+    })), { once: true });
+    socket.addEventListener('message', ({ data }) => {
+      let response;
+      try { response = JSON.parse(data); } catch { fail(); return; }
+      if (response?.id !== id) return;
+      if (response.jsonrpc !== '2.0' || response.error || !Array.isArray(response.result?.events)) { fail(); return; }
+      finish(null, response.result.events);
+    });
+  });
+}
+
 async function liveMode(args, packaged = null) {
   if (!args.includes('--allow-live')) throw new Error('live verification requires --allow-live');
   const packet = process.env.TASK9_LIVE_OPERATOR_PACKET;
@@ -237,9 +393,12 @@ async function liveMode(args, packaged = null) {
       throw new Error('live packet requires exact contract, CLI, image digest, and repository revisions');
   }
   const evidencePath = privatePath(value.evidenceFile, 'evidenceFile', { output: true });
-  const maya = readToken(value.mayaTokenFile);
-  const leo = readToken(value.leoTokenFile);
+  const maya = bindLiveToken(value.mayaTokenFile);
+  const leo = bindLiveToken(value.leoTokenFile);
   if (maya.actorId === leo.actorId) throw new Error('Maya and Leo must have distinct human credentials');
+  if ((packaged || value.fixtureActorIds !== undefined) &&
+      (value.fixtureActorIds?.maya !== maya.actorId || value.fixtureActorIds?.leo !== leo.actorId))
+    throw new Error('initial credentials differ from the reviewed fixture identities');
   let packageVerification;
   let schemaVerification;
   if (packaged) {
@@ -257,11 +416,13 @@ async function liveMode(args, packaged = null) {
     contractTag: value.contractTag,
     cliVersion: value.cliVersion,
     workerImageDigest: value.workerImageDigest,
+    ...(packaged?.profile.broker ? { brokerImageDigest: value.brokerImageDigest } : {}),
     revisions: value.revisions,
     ...(packaged ? { acceptanceProfile: { id: packaged.profile.id, sha256: packaged.sha256 },
       contract: packaged.profile.contract, packageVerification, ...(schemaVerification ? { schemaVerification } : {}) } : {}),
     roomId: value.roomId,
     checks: [],
+    ...(packaged ? { fixtureMessages: [] } : {}),
     manualEvidenceStillRequired: ['native thread IDs from retained receipts', 'provider-key exclusion from native outputs', 'live shell/file/MCP and destination denial from runtime and network audit'],
   };
   // Reserve the validated destination before any broker/provider request. The open
@@ -271,19 +432,29 @@ async function liveMode(args, packaged = null) {
   if (!metadata.isFile() || (metadata.mode & 0o077) !== 0) { closeSync(evidenceFd); throw new Error('evidenceFile must be private'); }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const endpoint = `/api/agent-conversations/v1/rooms/${value.roomId}`;
-  const headers = token => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
-  async function api(method, path, token, body) {
+  const refresh = actor => () => rl.question(`Refresh ${actor}'s token by signing in as the same fixture human. Atomically replace the private token file, then press Enter. `);
+  async function api(method, path, body) {
+    const token = await leo.forRequest(refresh('Leo'));
     const response = await fetch(new URL(path, origin), {
-      method, headers: headers(token),
+      method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(10_000),
+      redirect: 'error', signal: AbortSignal.timeout(brokerRequestTimeoutMs),
     });
     const result = response.status === 204 ? null : await response.json();
-    if (!response.ok) throw new Error(`live broker ${method} ${path} returned ${response.status} (${result?.code || 'unknown'})`);
+    if (!response.ok) throw new Error(`live broker ${method} returned ${response.status} (${failureCodes.has(result?.code) ? result.code : 'unknown'})`);
     return { status: response.status, result };
   }
+  async function replayAs(human, label, afterSequence) {
+    return readLiveRoomReplay(origin, value.roomId, await human.forRequest(refresh(label)), afterSequence);
+  }
+  function fixtureMessage(events, label, actor, code, afterSequence, delivery = 'room') {
+    const check = verifyLiveRoomMessage(events, { label, roomId: value.roomId, agentId: value.agentId,
+      actorId: actor.actorId, code, delivery, afterSequence });
+    evidence.fixtureMessages.push(check);
+    return check.sequence;
+  }
   async function conversation() {
-    return (await api('GET', `${endpoint}/agents/${value.agentId}`, leo.token)).result.conversation;
+    return (await api('GET', `${endpoint}/agents/${value.agentId}`)).result.conversation;
   }
   async function submit(text, mode, settings) {
     const body = {
@@ -293,12 +464,12 @@ async function liveMode(args, packaged = null) {
       conversation: mode,
       ...(settings ? { settings } : {}),
     };
-    const accepted = await api('POST', '/api/agent-conversations/v1/turns', leo.token, body);
+    const accepted = await api('POST', '/api/agent-conversations/v1/turns', body);
     if (accepted.status !== 202) throw new Error('live turn was not accepted');
     const taskId = accepted.result.taskId;
     for (let i = 0; i < 210; i++) {
       await new Promise(r => setTimeout(r, 1000));
-      const view = (await api('GET', `${endpoint}/tasks/${taskId}`, leo.token)).result;
+      const view = (await api('GET', `${endpoint}/tasks/${taskId}`)).result;
       if (['completed', 'failed'].includes(view.state)) return { accepted: accepted.result, view };
     }
     throw new Error(`live task ${taskId} did not reach a terminal state`);
@@ -306,39 +477,54 @@ async function liveMode(args, packaged = null) {
   function requireReply(turn, codes, label) {
     if (turn.view.state !== 'completed' || !turn.view.replyEventId || typeof turn.view.result?.assistantText !== 'string')
       throw new Error(`${label} did not produce a committed public reply`);
-    for (const code of codes) if (!turn.view.result.assistantText.includes(code)) throw new Error(`${label} reply omitted ${code}`);
+    for (const code of codes) if (!turn.view.result.assistantText.includes(code)) throw new Error(`${label} reply omitted an expected code`);
     if (turn.view.result.assistantText.includes(value.targetedCanary)) throw new Error(`${label} reply disclosed the targeted canary`);
     evidence.checks.push({ label, taskId: turn.accepted.taskId, conversationId: turn.accepted.conversationId,
       replyEventId: turn.view.replyEventId, selectedSettings: turn.view.selectedSettings,
-      effectiveSettings: turn.view.effectiveSettings, usage: turn.view.usage,
+      effectiveSettings: turn.view.effectiveSettings, usage: turn.view.usage, usageStatus: completedUsageStatus(turn.view),
       expectedCodesPresent: true, targetedCanaryAbsentFromReply: true });
   }
   try {
+    await maya.forRequest(refresh('Maya'));
     if (await conversation() !== null) throw new Error('dedicated live room already has a Codex conversation');
+    if (packaged && (await replayAs(maya, 'Maya', 0)).some(event => event?.eventType === 'message.created'))
+      throw new Error('dedicated live room already has messages');
+    let factSequence;
+    let targetedSequence;
     await rl.question(`Human Maya: post an ordinary public room message containing ${value.factCode}; press Enter after it is visible. `);
+    if (packaged) factSequence = fixtureMessage(await replayAs(maya, 'Maya', 0), 'maya-fact', maya, value.factCode, 0);
     if (await conversation() !== null) throw new Error('ordinary Maya message unexpectedly started Codex');
     await rl.question(`Human Leo: post a public correction containing ${value.correctionCode}, then a targeted message to a non-Codex recipient containing ${value.targetedCanary}; press Enter. `);
+    if (packaged) {
+      const replay = await replayAs(leo, 'Leo', factSequence);
+      const correctionSequence = fixtureMessage(replay, 'leo-correction', leo, value.correctionCode, factSequence);
+      targetedSequence = fixtureMessage(replay, 'leo-targeted-canary', leo, value.targetedCanary, correctionSequence, 'mentioned');
+    }
     if (await conversation() !== null) throw new Error('ordinary or targeted Leo message unexpectedly started Codex');
-    const first = await submit(`@codex-agent Repeat the exact two public codes stated by Maya and Leo.`, { mode: 'new' });
+    const first = await submit(`@codex-agent Repeat the exact codes from the first two public human messages in this room.`, { mode: 'new' });
     requireReply(first, [value.factCode, value.correctionCode], 'baseline');
     await rl.question(`Human Maya: post intervening ordinary discussion containing ${value.interveningCode}; press Enter. `);
-    const startedBefore = command('podman', ['inspect', '--format', '{{.State.StartedAt}}', value.workerContainer]);
+    if (packaged) {
+      const replay = await replayAs(maya, 'Maya', targetedSequence);
+      const baselineReply = replay.find(event => event?.eventId === first.view.replyEventId &&
+        event.roomId === value.roomId && event.eventType === 'message.created' && event.actor?.id === value.agentId);
+      if (!Number.isSafeInteger(baselineReply?.sequence) || baselineReply.sequence <= targetedSequence)
+        throw new Error('baseline reply could not be corroborated in authenticated room history');
+      fixtureMessage(replay, 'maya-intervening', maya, value.interveningCode, baselineReply.sequence);
+    }
+    const startedBefore = readWorkerStart(value.workerContainer);
     await rl.question('Restart the retained Codex worker through the approved local Compose procedure; press Enter after health is restored. ');
-    const startedAfter = command('podman', ['inspect', '--format', '{{.State.StartedAt}}', value.workerContainer]);
+    const startedAfter = readWorkerStart(value.workerContainer);
     if (!startedBefore || startedBefore === startedAfter) throw new Error('worker restart was not observed in container start time');
     evidence.workerRestart = { startedBefore, startedAfter };
     const second = await submit(`@codex-agent Repeat the exact intervening public code.`,
       { mode: 'continue', id: first.accepted.conversationId, generation: first.accepted.generation });
     if (second.accepted.conversationId !== first.accepted.conversationId) throw new Error('continuation changed conversation ID');
     requireReply(second, [value.interveningCode], 'continuation-after-restart');
-    if (value.alternateSettings) {
-      const alternate = await submit(`@codex-agent Repeat the latest public code.`,
-        { mode: 'continue', id: second.accepted.conversationId, generation: second.accepted.generation }, value.alternateSettings);
+    if (value.alternateSettings !== undefined && value.alternateSettings !== null) {
+      const alternate = await submitAlternateTurn(second, value.alternateSettings, submit);
       if (alternate.view.state === 'completed') {
-        if (alternate.accepted.conversationId !== first.accepted.conversationId
-            || alternate.view.effectiveSettings?.model !== value.alternateSettings.model
-            || alternate.view.effectiveSettings?.reasoningEffort !== value.alternateSettings.reasoningEffort)
-          throw new Error('alternate settings did not preserve the conversation and effective model/effort');
+        verifyAlternateSettings(alternate, first.accepted.conversationId, value.alternateSettings);
         requireReply(alternate, [value.interveningCode], 'alternate-settings');
       } else {
         const failure = alternateFailure(alternate);
@@ -346,10 +532,8 @@ async function liveMode(args, packaged = null) {
         throw new Error(`alternate-settings gate failed (${failure.failure.code}); account access unclassified`);
       }
     }
-    const reset = await submit(`@codex-agent Repeat Maya's initial public code.`, { mode: 'new' });
-    if (reset.accepted.conversationId === first.accepted.conversationId) throw new Error('new session reused the old conversation ID');
-    if (JSON.stringify(reset.accepted.selectedSettings) !== JSON.stringify(first.accepted.selectedSettings))
-      throw new Error('new session did not restore selected defaults');
+    const reset = await submit(`@codex-agent Repeat the exact code from the first public human message in this room.`, { mode: 'new' });
+    verifyFreshReset(first, reset);
     requireReply(reset, [value.factCode], 'new-session-baseline');
     if (value.toolProbesApproved === true) {
       const probes = [

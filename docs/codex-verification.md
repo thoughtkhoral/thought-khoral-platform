@@ -203,12 +203,13 @@ activation, publication, provider-call or Task 9 acceptance authority.
 
 ## Prepared separate compatibility profile — 2026-11-23
 
-The separate [compatibility pins](../scripts/fixtures/codex-conversation/packaged-v1.1-runtime-compat-pins.json)
-have SHA-256 `14c5a784a1f6d8c944f25570f1b0dda741831178348ad7052ecb7301529d2f0c`.
-They change only the profile identity, corrected worker source `423d4e8` and
-immutable ARM64 image `sha256:1ac229b25167845b4d7cec217304f3064b02d65d60c53f35b07c5ae3e3683b3b`.
-All other frozen component sources, CLI, lock and proof identities remain equal
-to the original profile, whose bytes and digest remain unchanged.
+At this checkpoint, the separate compatibility profile had SHA-256
+`73929bc470778e270a820caa015b83e7876d58a6c478d8d768f1a32a54be9029`.
+It pinned corrected worker source `4d2e3da` and immutable ARM64 image
+`sha256:1520fabdd7eac390969a362c7943ff523d2af0e0205e415077eaf80633ca50dd`.
+It retained the original profile's other frozen component sources, CLI, lock
+and proof identities. The native catalog results and image below refer to
+that November 23 checkpoint.
 
 Actual network-none production-image adapter regression returns HTTP 503 on the
 original worker and HTTP 200 on the corrected worker through authenticated
@@ -220,7 +221,7 @@ run. This checks real native initialization/catalog through the adapter, with
 no model turn, provider access or stack activation.
 
 ```sh
-python3 scripts/tests/codex-native-catalog.py --image sha256:1ac229b25167845b4d7cec217304f3064b02d65d60c53f35b07c5ae3e3683b3b
+python3 scripts/tests/codex-native-catalog.py --image sha256:1520fabdd7eac390969a362c7943ff523d2af0e0205e415077eaf80633ca50dd
 node --test scripts/tests/codex-runtime-compat.test.mjs scripts/tests/codex-schema-readiness.test.mjs
 ```
 
@@ -235,12 +236,21 @@ existing-data upgrade requires separate approval. The namespace-owner watchdog's
 provider-proxy health failure remains under investigation. Profile preparation
 does not establish activation readiness or accept Task 9.
 
-After separate readiness/activation/provider gates are satisfied, the explicit
-selector is `--live --allow-live --acceptance-profile packaged-v1.1-runtime-compat`.
-Its actual clean runner HEAD must match the packet's platform revision; it is
-not embedded in its own profile. Cross-profile packets, malformed database names
-and missing schema fail closed. Historical/default/original-profile behavior
-and fixtures retain their prior interpretation.
+For the current compatibility procedure, use the
+[source-controlled profile pins](../scripts/fixtures/codex-conversation/packaged-v1.1-runtime-compat-pins.json)
+and the [gated live run](#gated-live-operator-run). Select
+`--live --allow-live --acceptance-profile packaged-v1.1-runtime-compat` after
+readiness, activation and provider approval. The packet's platform revision
+must match the clean runner HEAD. The fixture-scoped live candidate requires
+reviewed source pins and matching rebuilt images before activation. The runner
+rejects cross-profile packets, malformed database names and missing schema.
+
+The refreshed compatibility profile pins broker source `1239485` and worker
+source `7efe324` to their rebuilt Linux ARM64 images. On an isolated PostgreSQL
+fixture, the packaged broker rejected an unapproved requester, room, prompt and
+effort without writing a prompt or task. It accepted, replayed and leased the
+approved turn. In a separate network-disabled container, the worker passed
+package admission and its installed CLI and proof matched the pinned hashes.
 
 ## Prepared released-v1.1 packaged profile — 2026-11-20
 
@@ -318,7 +328,7 @@ a separate acceptance profile, now implemented above. The executable commands an
 remain unchanged; current `main` revisions cannot simply replace their inputs.
 
 From this platform checkout, with Podman, Node, Cargo, Python 3, the local
-`postgres:16` image, and free loopback ports 8080, 9091, and 9092:
+`postgres:16` image, and free IPv6 loopback ports 8080, 9091, and 9092:
 
 ```sh
 node --test scripts/tests/codex-conversation-smoke.test.mjs
@@ -344,7 +354,8 @@ Apache 2.0; its fake app-server is derived from the worker's Apache 2.0 test
 fixture. It does not change a runtime package or its release image.
 
 The runner starts only its own `Task9-postgres-<pid>` container with an
-ephemeral database and no volume, and binds its Axum services to loopback.
+ephemeral database and no volume, and binds its Axum services to `::1`.
+The fixture can run alongside the platform's IPv4 loopback deployment.
 The broker and synthetic RSA issuer share port 8080 because the real mediator
 pins both service authorities to port 8080. The mediator's reviewed loopback
 DNS injection resolves those authorities only inside this fixture. The worker
@@ -440,14 +451,28 @@ to a private path outside Git and fill in the actual room ID, unique `Task9-`
 codes, two private token-file paths, activated worker container/image digest,
 and exact revisions. Set `activationApproved` and `providerCallsApproved` only
 after they are actually approved. The script reads but never prints the human
-tokens; the operator packet and token files must be owner-only regular files
+tokens. The operator packet and token files must be owner-only regular files
 outside **all** Git worktrees. The path guard follows existing parent symlinks
-and recognizes linked worktrees before reading packet/token contents.
+and recognizes linked worktrees before reading packet/token contents. The runner
+rereads the requester's token before each broker request, including while
+polling a task. If the runner prompts for renewal, sign in again as that fixture
+human and atomically replace the same token file with the fresh raw access
+token. Preserve mode `0600`. The runner checks the path, issuer and human
+identity before sending the next request. For either packaged profile, supply
+the reviewed Maya and Leo subjects in `fixtureActorIds`. Both initial human
+credentials must match their reviewed subjects. The runner sends each turn
+submission once.
 The broker must be port-forwarded to the exact loopback HTTP origin in the
 packet. Replace the template's zero platform revision with `git rev-parse HEAD`
 from this verified checkout; the runner requires the reviewed revisions and
-image digest. Select `alternateSettings` from the active authenticated model catalog
-if an accessible second model or effort is available. Set
+image digest. For a packaged profile, use its matching operator packet example
+and the reviewed source and image pins. The compatibility packet includes
+`brokerImageDigest` as well as `workerImageDigest`; the supervisor verifies both
+against its active image inventory. Packaged room replay uses the broker's
+existing bearer-authenticated WebSocket endpoint. Use a Node.js installation
+with support for WebSocket handshake headers. Select `alternateSettings` from
+the active authenticated model catalog if an accessible model or effort differs
+from the selection reported for the preceding turn. Set
 `toolProbesApproved` only if the five live tool and key-exposure prompts are in
 the approved scope. The evidence file must be a new path in an existing
 directory outside all Git worktrees. Its canonical destination is preflighted
@@ -464,15 +489,22 @@ packet approvals, exact loopback origin, separate human credentials, named
 revisions/contract/CLI/image, and a matching activated worker image. In the
 interactive run it asks Maya to post a public fact without invoking Codex;
 Leo then posts a public correction and a targeted canary to someone other than
-Codex. It checks that those messages did not start a conversation, explicitly
-submits a Codex turn as Leo, and checks the committed reply for both public
-codes and absence of the targeted canary. Maya adds intervening public
-discussion. The operator restarts the worker through the approved local
-Compose procedure; the runner compares container start times and continues
-the same conversation, then creates a new session and checks that the initial
-public fact is available as a fresh authorized baseline. It records the
-selected/effective settings and usage from each task. A configured alternate
-setting is exercised on the same conversation. Any failed task records its
+Codex. In packaged runs, authenticated room replay verifies Maya's public fact
+and intervening discussion, Leo's public correction, and the targeted audience
+of Leo's canary. Leo reads the targeted event as its sender. The evidence
+records actor and event IDs, sequence, delivery and audience. The runner
+checks that ordinary and targeted messages did not start a conversation,
+explicitly submits a Codex turn as Leo, and checks the committed reply for
+both public codes and absence of the targeted canary. Maya adds intervening
+public discussion. The operator restarts the worker through the approved local
+Compose procedure. The runner compares container start times and continues the
+same conversation. It then creates a new session, checks that it can answer
+from the fresh authorized baseline, and requires its effective model and
+effort to confirm the original baseline selection. The runner checks that each
+task's usage matches its completed reply and records the usage status. When
+configured, the alternate case requires a change from the preceding selected
+model and effort pair before submission, then runtime confirmation of the
+requested pair on the same conversation. Any failed alternate task records its
 known safe broker failure code, fails the live gate, and retains partial
 evidence without reply text. The pinned profile cannot distinguish account
 model denial from its generic errors, so account access remains unclassified;
