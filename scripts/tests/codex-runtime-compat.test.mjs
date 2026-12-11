@@ -8,22 +8,24 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadPackagedProfile, selectAcceptanceProfile, validatePackagedPacket } from '../lib/codex-packaged-profile.mjs';
 const id = 'packaged-v1.1-runtime-compat';
-const source = '4d2e3da09149c1da13457b72248ffe5b5c98a224';
-const image = 'sha256:1520fabdd7eac390969a362c7943ff523d2af0e0205e415077eaf80633ca50dd';
+const source = '7efe32478adc5f8489897099296cb01af41d985d';
+const image = 'sha256:59fc4580db8d12d6b493036b9055acd26f844dbac73f4ddede43a8bced602332';
+const brokerImage = 'sha256:b0b30dc4a3ad5bd17df1effd74009b9249320ef1a89fc936ef0b7b5fa45eb94f';
 const platform = '7'.repeat(40);
 const packet = p => ({ acceptanceProfile: p.id, profileVersion: p.profileVersion, platform: p.platform,
   contractTag: p.contract.tag, cliVersion: p.cliVersion, workerImageDigest: p.worker.imageId,
   contract: structuredClone(p.contract), worker: structuredClone(p.worker), revisions: { ...p.revisions, platform },
-  ...(p.id === id ? { postgresContainer: 'task9-postgres-clone' } : {}) });
+  ...(p.id === id ? { brokerImageDigest: p.broker.imageId, postgresContainer: 'task9-postgres-clone' } : {}) });
 
-test('separate anchored compatibility profile changes only approved worker source/image and identity', () => {
+test('compatibility profile pins the reviewed worker and broker sources and images', () => {
   const old = loadPackagedProfile();
   const current = loadPackagedProfile(id);
   assert.equal(current.profile.id, id);
   assert.equal(current.profile.revisions.worker, source);
   assert.equal(current.profile.worker.imageId, image);
-  assert.deepEqual(current.profile, { ...old.profile, id, revisions: { ...old.profile.revisions, worker: source },
-    worker: { ...old.profile.worker, imageId: image } });
+  assert.deepEqual(current.profile, { ...old.profile, id, revisions: { ...old.profile.revisions,
+    broker: '12394857f31bc90bcdafd77c7c376dcce53d1bc3', worker: source },
+    broker: { imageId: brokerImage }, worker: { ...old.profile.worker, imageId: image } });
   assert.equal(old.sha256, '7106f7e41a6bc13feab8a0b51fccde9b47fefca2d63980d551ed929eac1c1a71');
   const raw = readFileSync(new URL('../fixtures/codex-conversation/packaged-v1.1-runtime-compat-pins.json', import.meta.url));
   assert.equal(current.sha256, createHash('sha256').update(raw).digest('hex'));
@@ -45,6 +47,10 @@ test('cross-profile packets and missing or malformed compatibility database targ
   assert.doesNotThrow(() => validatePackagedPacket(current, packet(current), platform));
   assert.throws(() => validatePackagedPacket(current, packet(old), platform));
   assert.throws(() => validatePackagedPacket(old, packet(current), platform));
+  for (const digest of [undefined, null, 'sha256:' + 'a'.repeat(64)]) {
+    assert.throws(() => validatePackagedPacket(current, { ...packet(current), brokerImageDigest: digest }, platform),
+      /reviewed broker image/);
+  }
   for (const target of [undefined, null, '', '-bad', 'x;bad', 'x/y', 'x'.repeat(129)]) {
     assert.throws(() => validatePackagedPacket(current, { ...packet(current), postgresContainer: target }, platform));
   }

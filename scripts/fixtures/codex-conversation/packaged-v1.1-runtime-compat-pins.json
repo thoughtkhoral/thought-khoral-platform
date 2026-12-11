@@ -5,9 +5,9 @@
   "platform": "linux/arm64",
   "revisions": {
     "contracts": "f1c8621810c8c121c1aafc8e5a342d6626c4b843",
-    "broker": "673294e66fed2b6e98d73e08cfe4a23a0e5e4d48",
+    "broker": "12394857f31bc90bcdafd77c7c376dcce53d1bc3",
     "mediator": "48a72bcd6a8c668004e10fe2ae3cd01cdaf9361c",
-    "worker": "4d2e3da09149c1da13457b72248ffe5b5c98a224",
+    "worker": "7efe32478adc5f8489897099296cb01af41d985d",
     "ui": "29a940012adfeb796f59c5b89b00cab7a4d0df68",
     "memory": "7b4651839d1fbb41b426f80ca34712669da667f1"
   },
@@ -18,9 +18,12 @@
     "lockSha256": "b7f3ad928c5c17be7e936da4959b7e7e8555bb4ed3602fa62f71a8721f042d8f"
   },
   "worker": {
-    "imageId": "sha256:1520fabdd7eac390969a362c7943ff523d2af0e0205e415077eaf80633ca50dd",
+    "imageId": "sha256:59fc4580db8d12d6b493036b9055acd26f844dbac73f4ddede43a8bced602332",
     "cargoLockSha256": "1c70ff10992b000c93232155ca0032cab9b7a6c27a13ca4ac46eba862e864a34",
     "cliSha256": "50b06603bdcdac39b714f5c3e68583c002b8ad8779ebfdaaf4932ff016b379c0",
     "proofSha256": "91ab6c55e22236a578b494f071bbd82ce867a2e9aae4010526b7319165344169"
+  },
+  "broker": {
+    "imageId": "sha256:b0b30dc4a3ad5bd17df1effd74009b9249320ef1a89fc936ef0b7b5fa45eb94f"
   }
 }

@@ -245,6 +245,13 @@ must match the clean runner HEAD. The fixture-scoped live candidate requires
 reviewed source pins and matching rebuilt images before activation. The runner
 rejects cross-profile packets, malformed database names and missing schema.
 
+The refreshed compatibility profile pins broker source `1239485` and worker
+source `7efe324` to their rebuilt Linux ARM64 images. On an isolated PostgreSQL
+fixture, the packaged broker rejected an unapproved requester, room, prompt and
+effort without writing a prompt or task. It accepted, replayed and leased the
+approved turn. In a separate network-disabled container, the worker passed
+package admission and its installed CLI and proof matched the pinned hashes.
+
 ## Prepared released-v1.1 packaged profile — 2026-11-20
 
 The [approved validation design](../.ai/specs/how/packaged-profile-validation.md)
@@ -458,7 +465,9 @@ The broker must be port-forwarded to the exact loopback HTTP origin in the
 packet. Replace the template's zero platform revision with `git rev-parse HEAD`
 from this verified checkout; the runner requires the reviewed revisions and
 image digest. For a packaged profile, use its matching operator packet example
-and the reviewed source and image pins. Packaged room replay uses the broker's
+and the reviewed source and image pins. The compatibility packet includes
+`brokerImageDigest` as well as `workerImageDigest`; the supervisor verifies both
+against its active image inventory. Packaged room replay uses the broker's
 existing bearer-authenticated WebSocket endpoint. Use a Node.js installation
 with support for WebSocket handshake headers. Select `alternateSettings` from
 the active authenticated model catalog if an accessible model or effort differs

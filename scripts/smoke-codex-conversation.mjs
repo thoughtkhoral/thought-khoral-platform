@@ -416,6 +416,7 @@ async function liveMode(args, packaged = null) {
     contractTag: value.contractTag,
     cliVersion: value.cliVersion,
     workerImageDigest: value.workerImageDigest,
+    ...(packaged?.profile.broker ? { brokerImageDigest: value.brokerImageDigest } : {}),
     revisions: value.revisions,
     ...(packaged ? { acceptanceProfile: { id: packaged.profile.id, sha256: packaged.sha256 },
       contract: packaged.profile.contract, packageVerification, ...(schemaVerification ? { schemaVerification } : {}) } : {}),
