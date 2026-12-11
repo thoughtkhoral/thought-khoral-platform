@@ -92,6 +92,7 @@ test('selected compatibility CLI checks schema before terminal/provider gate and
       agentId: '74686f75-6768-746b-686f-72616c000004', workerContainer: 'synthetic-worker',
       factCode: 'Task9-fact-12345678', correctionCode: 'Task9-correction-12345678',
       interveningCode: 'Task9-intervening-12345678', targetedCanary: 'Task9-targeted-12345678',
+      fixtureActorIds: { maya: '11111111-1111-4111-8111-111111111111', leo: '22222222-2222-4222-8222-222222222222' },
       mayaTokenFile: join(directory, 'maya.token'), leoTokenFile: join(directory, 'leo.token'), evidenceFile: join(directory, 'evidence.json') };
     writeFileSync(value.mayaTokenFile, token('11111111-1111-4111-8111-111111111111'), { mode: 0o600 });
     writeFileSync(value.leoTokenFile, token('22222222-2222-4222-8222-222222222222'), { mode: 0o600 });
@@ -100,6 +101,16 @@ test('selected compatibility CLI checks schema before terminal/provider gate and
       '--live', '--allow-live', '--acceptance-profile', id], { encoding: 'utf8',
       env: { PATH: bin, ...env, ...extra, TASK9_LIVE_OPERATOR_PACKET: operator } });
     writeFileSync(operator, JSON.stringify(value), { mode: 0o600 });
+    for (const invalidActors of [undefined, null, { maya: value.fixtureActorIds.maya }, {
+      maya: value.fixtureActorIds.leo, leo: value.fixtureActorIds.maya,
+    }]) {
+      writeFileSync(operator, JSON.stringify({ ...value, fixtureActorIds: invalidActors }));
+      const invalidResult = run();
+      assert.match(invalidResult.stderr, /fixture identities/);
+      assert.equal(existsSync(log), false);
+      assert.equal(existsSync(value.evidenceFile), false);
+    }
+    writeFileSync(operator, JSON.stringify(value));
     let result = run();
     assert.match(result.stderr, /interactive operator terminal/);
     let observed = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);

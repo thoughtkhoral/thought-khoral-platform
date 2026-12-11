@@ -262,12 +262,96 @@ export function completedUsageStatus(view) {
   return model && effectiveModel ? 'fresh' : 'unconfirmed';
 }
 
+function hasSettingsPair(settings) {
+  return typeof settings?.model === 'string' && settings.model.length > 0 &&
+    typeof settings.reasoningEffort === 'string' && settings.reasoningEffort.length > 0;
+}
+
+function sameSettingsPair(a, b) {
+  return a.model === b.model && a.reasoningEffort === b.reasoningEffort;
+}
+
+function confirmedSettings(effective, selected) {
+  return effective?.confirmation === 'confirmed' && sameSettingsPair(effective, selected) &&
+    (effective.reroutedModel ?? effective.model) === selected.model;
+}
+
 export function verifyAlternateSettings(turn, conversationId, requested) {
-  const effective = turn.view.effectiveSettings;
-  if (turn.accepted.conversationId !== conversationId || effective?.confirmation !== 'confirmed' ||
-      effective.model !== requested.model || effective.reasoningEffort !== requested.reasoningEffort ||
-      (effective.reroutedModel ?? effective.model) !== requested.model)
+  if (turn.accepted.conversationId !== conversationId || !confirmedSettings(turn.view.effectiveSettings, requested))
     throw new Error('alternate settings did not preserve the conversation and confirm the requested model and effort');
+}
+
+export async function submitAlternateTurn(prior, requested, submit) {
+  const selected = prior.accepted.selectedSettings;
+  if (!hasSettingsPair(requested)) throw new Error('alternate settings require a model and reasoning effort');
+  if (!hasSettingsPair(selected) || !isDeepStrictEqual(selected, prior.view.selectedSettings))
+    throw new Error('alternate settings require the preceding turn selection');
+  if (sameSettingsPair(selected, requested)) throw new Error('alternate settings must change the preceding model or reasoning effort');
+  return submit('@codex-agent Repeat the latest public code.',
+    { mode: 'continue', id: prior.accepted.conversationId, generation: prior.accepted.generation }, requested);
+}
+
+export function verifyFreshReset(baseline, reset) {
+  const previousId = baseline.accepted.conversationId;
+  const freshId = reset.accepted.conversationId;
+  if (typeof previousId !== 'string' || !previousId || typeof freshId !== 'string' || !freshId)
+    throw new Error('baseline or new session conversation ID missing');
+  if (freshId === previousId) throw new Error('new session reused the old conversation ID');
+  const selected = baseline.accepted.selectedSettings;
+  if (!hasSettingsPair(selected) || !isDeepStrictEqual(selected, baseline.view.selectedSettings) ||
+      !isDeepStrictEqual(selected, reset.accepted.selectedSettings) || !isDeepStrictEqual(selected, reset.view.selectedSettings))
+    throw new Error('new session did not restore selected defaults');
+  if (!confirmedSettings(reset.view.effectiveSettings, selected))
+    throw new Error('new session did not confirm the baseline model and effort');
+}
+
+export function verifyLiveRoomMessage(events, { label, roomId, actorId, agentId, code, delivery, afterSequence }) {
+  // The operator packet has already restricted the code to letters, digits and hyphens.
+  const exactCode = new RegExp(`(?:^|[^A-Za-z0-9-])${code}(?:$|[^A-Za-z0-9-])`);
+  const matches = events.filter(event => event?.eventType === 'message.created' &&
+    typeof event.payload?.text === 'string' && exactCode.test(event.payload.text));
+  const [event] = matches;
+  const audience = event?.payload.audienceIds;
+  const matchesDelivery = event?.payload.delivery === delivery && Array.isArray(audience) &&
+    (delivery === 'room' ? audience.length === 0 :
+      audience.length > 1 && audience.every(uuid) && new Set(audience).size === audience.length &&
+      audience.includes(actorId) && !audience.includes(agentId));
+  if (matches.length !== 1 || event.contractVersion !== 'n2n.room.v1' || event.roomId !== roomId ||
+      event.actor?.role !== 'human' || event.actor.id !== actorId || !uuid(event.eventId) ||
+      !Number.isSafeInteger(event.sequence) || event.sequence <= afterSequence || !matchesDelivery)
+    throw new Error(`${label} could not be corroborated in authenticated room history`);
+  return { label, eventId: event.eventId, actorId, sequence: event.sequence, delivery, audienceIds: audience };
+}
+
+export async function readLiveRoomReplay(origin, roomId, token, afterSequence = 0) {
+  const url = new URL('/ws', origin);
+  url.protocol = 'ws:';
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url, { headers: { Authorization: `Bearer ${token}` } });
+    const id = randomUUID();
+    const finish = (error, events) => {
+      clearTimeout(timer);
+      socket.close();
+      if (error) reject(error);
+      else resolve(events);
+    };
+    const fail = () => finish(new Error('authenticated room history replay failed'));
+    const timer = setTimeout(fail, brokerRequestTimeoutMs);
+    socket.addEventListener('error', fail, { once: true });
+    socket.addEventListener('close', fail, { once: true });
+    socket.addEventListener('open', () => socket.send(JSON.stringify({
+      id, jsonrpc: '2.0', method: 'room.join',
+      params: { contractVersion: 'n2n.room.v1', occurredAt: new Date().toISOString(),
+        requestId: randomUUID(), roomId, afterSequence },
+    })), { once: true });
+    socket.addEventListener('message', ({ data }) => {
+      let response;
+      try { response = JSON.parse(data); } catch { fail(); return; }
+      if (response?.id !== id) return;
+      if (response.jsonrpc !== '2.0' || response.error || !Array.isArray(response.result?.events)) { fail(); return; }
+      finish(null, response.result.events);
+    });
+  });
 }
 
 async function liveMode(args, packaged = null) {
@@ -312,7 +396,7 @@ async function liveMode(args, packaged = null) {
   const maya = bindLiveToken(value.mayaTokenFile);
   const leo = bindLiveToken(value.leoTokenFile);
   if (maya.actorId === leo.actorId) throw new Error('Maya and Leo must have distinct human credentials');
-  if (value.fixtureActorIds !== undefined &&
+  if ((packaged || value.fixtureActorIds !== undefined) &&
       (value.fixtureActorIds?.maya !== maya.actorId || value.fixtureActorIds?.leo !== leo.actorId))
     throw new Error('initial credentials differ from the reviewed fixture identities');
   let packageVerification;
@@ -337,6 +421,7 @@ async function liveMode(args, packaged = null) {
       contract: packaged.profile.contract, packageVerification, ...(schemaVerification ? { schemaVerification } : {}) } : {}),
     roomId: value.roomId,
     checks: [],
+    ...(packaged ? { fixtureMessages: [] } : {}),
     manualEvidenceStillRequired: ['native thread IDs from retained receipts', 'provider-key exclusion from native outputs', 'live shell/file/MCP and destination denial from runtime and network audit'],
   };
   // Reserve the validated destination before any broker/provider request. The open
@@ -352,11 +437,20 @@ async function liveMode(args, packaged = null) {
     const response = await fetch(new URL(path, origin), {
       method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(brokerRequestTimeoutMs),
+      redirect: 'error', signal: AbortSignal.timeout(brokerRequestTimeoutMs),
     });
     const result = response.status === 204 ? null : await response.json();
-    if (!response.ok) throw new Error(`live broker ${method} ${path} returned ${response.status} (${result?.code || 'unknown'})`);
+    if (!response.ok) throw new Error(`live broker ${method} returned ${response.status} (${failureCodes.has(result?.code) ? result.code : 'unknown'})`);
     return { status: response.status, result };
+  }
+  async function replayAs(human, label, afterSequence) {
+    return readLiveRoomReplay(origin, value.roomId, await human.forRequest(refresh(label)), afterSequence);
+  }
+  function fixtureMessage(events, label, actor, code, afterSequence, delivery = 'room') {
+    const check = verifyLiveRoomMessage(events, { label, roomId: value.roomId, agentId: value.agentId,
+      actorId: actor.actorId, code, delivery, afterSequence });
+    evidence.fixtureMessages.push(check);
+    return check.sequence;
   }
   async function conversation() {
     return (await api('GET', `${endpoint}/agents/${value.agentId}`)).result.conversation;
@@ -382,7 +476,7 @@ async function liveMode(args, packaged = null) {
   function requireReply(turn, codes, label) {
     if (turn.view.state !== 'completed' || !turn.view.replyEventId || typeof turn.view.result?.assistantText !== 'string')
       throw new Error(`${label} did not produce a committed public reply`);
-    for (const code of codes) if (!turn.view.result.assistantText.includes(code)) throw new Error(`${label} reply omitted ${code}`);
+    for (const code of codes) if (!turn.view.result.assistantText.includes(code)) throw new Error(`${label} reply omitted an expected code`);
     if (turn.view.result.assistantText.includes(value.targetedCanary)) throw new Error(`${label} reply disclosed the targeted canary`);
     evidence.checks.push({ label, taskId: turn.accepted.taskId, conversationId: turn.accepted.conversationId,
       replyEventId: turn.view.replyEventId, selectedSettings: turn.view.selectedSettings,
@@ -392,13 +486,31 @@ async function liveMode(args, packaged = null) {
   try {
     await maya.forRequest(refresh('Maya'));
     if (await conversation() !== null) throw new Error('dedicated live room already has a Codex conversation');
+    if (packaged && (await replayAs(maya, 'Maya', 0)).some(event => event?.eventType === 'message.created'))
+      throw new Error('dedicated live room already has messages');
+    let factSequence;
+    let targetedSequence;
     await rl.question(`Human Maya: post an ordinary public room message containing ${value.factCode}; press Enter after it is visible. `);
+    if (packaged) factSequence = fixtureMessage(await replayAs(maya, 'Maya', 0), 'maya-fact', maya, value.factCode, 0);
     if (await conversation() !== null) throw new Error('ordinary Maya message unexpectedly started Codex');
     await rl.question(`Human Leo: post a public correction containing ${value.correctionCode}, then a targeted message to a non-Codex recipient containing ${value.targetedCanary}; press Enter. `);
+    if (packaged) {
+      const replay = await replayAs(leo, 'Leo', factSequence);
+      const correctionSequence = fixtureMessage(replay, 'leo-correction', leo, value.correctionCode, factSequence);
+      targetedSequence = fixtureMessage(replay, 'leo-targeted-canary', leo, value.targetedCanary, correctionSequence, 'mentioned');
+    }
     if (await conversation() !== null) throw new Error('ordinary or targeted Leo message unexpectedly started Codex');
     const first = await submit(`@codex-agent Repeat the exact codes from the first two public human messages in this room.`, { mode: 'new' });
     requireReply(first, [value.factCode, value.correctionCode], 'baseline');
     await rl.question(`Human Maya: post intervening ordinary discussion containing ${value.interveningCode}; press Enter. `);
+    if (packaged) {
+      const replay = await replayAs(maya, 'Maya', targetedSequence);
+      const baselineReply = replay.find(event => event?.eventId === first.view.replyEventId &&
+        event.roomId === value.roomId && event.eventType === 'message.created' && event.actor?.id === value.agentId);
+      if (!Number.isSafeInteger(baselineReply?.sequence) || baselineReply.sequence <= targetedSequence)
+        throw new Error('baseline reply could not be corroborated in authenticated room history');
+      fixtureMessage(replay, 'maya-intervening', maya, value.interveningCode, baselineReply.sequence);
+    }
     const startedBefore = readWorkerStart(value.workerContainer);
     await rl.question('Restart the retained Codex worker through the approved local Compose procedure; press Enter after health is restored. ');
     const startedAfter = readWorkerStart(value.workerContainer);
@@ -408,9 +520,8 @@ async function liveMode(args, packaged = null) {
       { mode: 'continue', id: first.accepted.conversationId, generation: first.accepted.generation });
     if (second.accepted.conversationId !== first.accepted.conversationId) throw new Error('continuation changed conversation ID');
     requireReply(second, [value.interveningCode], 'continuation-after-restart');
-    if (value.alternateSettings) {
-      const alternate = await submit(`@codex-agent Repeat the latest public code.`,
-        { mode: 'continue', id: second.accepted.conversationId, generation: second.accepted.generation }, value.alternateSettings);
+    if (value.alternateSettings !== undefined && value.alternateSettings !== null) {
+      const alternate = await submitAlternateTurn(second, value.alternateSettings, submit);
       if (alternate.view.state === 'completed') {
         verifyAlternateSettings(alternate, first.accepted.conversationId, value.alternateSettings);
         requireReply(alternate, [value.interveningCode], 'alternate-settings');
@@ -421,9 +532,7 @@ async function liveMode(args, packaged = null) {
       }
     }
     const reset = await submit(`@codex-agent Repeat the exact code from the first public human message in this room.`, { mode: 'new' });
-    if (reset.accepted.conversationId === first.accepted.conversationId) throw new Error('new session reused the old conversation ID');
-    if (!isDeepStrictEqual(reset.accepted.selectedSettings, first.accepted.selectedSettings))
-      throw new Error('new session did not restore selected defaults');
+    verifyFreshReset(first, reset);
     requireReply(reset, [value.factCode], 'new-session-baseline');
     if (value.toolProbesApproved === true) {
       const probes = [

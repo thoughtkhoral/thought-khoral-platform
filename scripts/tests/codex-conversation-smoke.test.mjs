@@ -4,6 +4,8 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync, symlinkSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 const script = new URL('../smoke-codex-conversation.mjs', import.meta.url);
@@ -261,4 +263,126 @@ test('alternate settings require confirmed execution on the original conversatio
   ]) {
     assert.throws(() => verifyAlternateSettings(turn({ ...confirmed, ...invalid }), 'original', settings), /alternate settings/);
   }
+});
+
+test('an alternate pair matching the preceding selection never reaches turn submission', async () => {
+  const { submitAlternateTurn } = await import(script);
+  const selectedSettings = { model: 'model-b', reasoningEffort: 'low', catalogRevision: 'catalog-1' };
+  const prior = {
+    accepted: { conversationId: 'original', generation: 1, selectedSettings },
+    view: { selectedSettings, effectiveSettings: { model: 'model-a', reasoningEffort: 'low' } },
+  };
+  await assert.rejects(() => submitAlternateTurn(prior, { model: 'model-b', reasoningEffort: 'low' },
+    () => assert.fail('duplicate selection submitted')), /alternate settings must change/);
+  await assert.rejects(() => submitAlternateTurn(prior, { model: 'model-b' },
+    () => assert.fail('incomplete selection submitted')), /alternate settings require/);
+  await assert.rejects(() => submitAlternateTurn({ ...prior, view: {} }, { model: 'model-b', reasoningEffort: 'high' },
+    () => assert.fail('unverified preceding selection')), /preceding turn selection/);
+  const alternate = { model: 'model-b', reasoningEffort: 'high' };
+  const result = await submitAlternateTurn(prior, alternate, async (prompt, mode, settings) => {
+    assert.match(prompt, /^@codex-agent /);
+    assert.deepEqual(mode, { mode: 'continue', id: 'original', generation: 1 });
+    assert.deepEqual(settings, alternate);
+    return { view: { state: 'completed' } };
+  });
+  assert.equal(result.view.state, 'completed');
+});
+
+test('fresh reset must select and confirm the original baseline settings', async () => {
+  const { verifyFreshReset } = await import(script);
+  const selection = { model: 'baseline-model', reasoningEffort: 'medium', catalogRevision: 'catalog-1' };
+  const baseline = { accepted: { conversationId: 'original', selectedSettings: selection },
+    view: { selectedSettings: selection } };
+  const confirmed = { model: 'baseline-model', reasoningEffort: 'medium', confirmation: 'confirmed', reroutedModel: null };
+  const newTurn = (changes = {}) => ({
+    accepted: { conversationId: 'fresh', selectedSettings: selection, ...changes.accepted },
+    view: { selectedSettings: selection, effectiveSettings: confirmed, ...changes.view },
+  });
+  assert.doesNotThrow(() => verifyFreshReset(baseline, newTurn()));
+  assert.throws(() => verifyFreshReset(baseline, newTurn({ accepted: { conversationId: 'original' } })), /reused/);
+  assert.throws(() => verifyFreshReset(baseline, newTurn({ accepted: { conversationId: undefined } })), /conversation ID missing/);
+  const other = { ...selection, reasoningEffort: 'low' };
+  assert.throws(() => verifyFreshReset(baseline, newTurn({ accepted: { selectedSettings: other } })), /selected defaults/);
+  assert.throws(() => verifyFreshReset(baseline, newTurn({ view: { selectedSettings: other } })), /selected defaults/);
+  assert.throws(() => verifyFreshReset({ ...baseline, accepted: { conversationId: 'original' }, view: {} }, newTurn()), /selected defaults/);
+  for (const effectiveSettings of [undefined, { ...confirmed, confirmation: 'unconfirmed' },
+    { ...confirmed, reroutedModel: 'different-model' }, { ...confirmed, model: 'different-model' },
+    { ...confirmed, reasoningEffort: 'low' }]) {
+    assert.throws(() => verifyFreshReset(baseline, newTurn({ view: { effectiveSettings } })), /confirm the baseline model and effort/);
+  }
+});
+
+test('room replay corroborates exact human authors and public or non-Codex targeted delivery', async () => {
+  const { verifyLiveRoomMessage } = await import(script);
+  const roomId = '33333333-3333-4333-8333-333333333333';
+  const eventId = '44444444-4444-4444-8444-444444444444';
+  const agentId = '74686f75-6768-746b-686f-72616c000004';
+  const expected = { label: 'fixture-message', roomId, actorId: mayaId, agentId, delivery: 'room',
+    code: 'Task9-fact-12345678', afterSequence: 4 };
+  const message = {
+    contractVersion: 'n2n.room.v1', eventId, roomId, eventType: 'message.created', sequence: 5,
+    actor: { id: mayaId, role: 'human', displayName: 'PRIVATE-NAME' },
+    payload: { text: 'PRIVATE-TEXT Task9-fact-12345678.', delivery: 'room', audienceIds: [] },
+  };
+  assert.deepEqual(verifyLiveRoomMessage([message], expected),
+    { label: 'fixture-message', eventId, actorId: mayaId, sequence: 5, delivery: 'room', audienceIds: [] });
+  for (const wrong of [
+    { ...message, actor: { id: leoId, role: 'human' } },
+    { ...message, actor: { id: mayaId, role: 'agent' } },
+    { ...message, roomId: eventId },
+    { ...message, sequence: 4 },
+    { ...message, payload: { ...message.payload, text: 'Task9-fact-12345678-extension' } },
+    { ...message, payload: { ...message.payload, audienceIds: [leoId] } },
+  ]) {
+    assert.throws(() => verifyLiveRoomMessage([wrong], expected), /fixture-message could not be corroborated/);
+  }
+  assert.throws(() => verifyLiveRoomMessage([message, message], expected), /fixture-message could not be corroborated/);
+  const targeted = { ...message, actor: { id: leoId, role: 'human' },
+    payload: { ...message.payload, delivery: 'mentioned', audienceIds: [leoId, mayaId] } };
+  const expectedTargeted = { ...expected, delivery: 'mentioned', actorId: leoId };
+  assert.deepEqual(verifyLiveRoomMessage([targeted], expectedTargeted),
+    { label: 'fixture-message', eventId, actorId: leoId, sequence: 5, delivery: 'mentioned', audienceIds: [leoId, mayaId] });
+  for (const ids of [[], [mayaId], [leoId], [leoId, agentId], [leoId, mayaId, agentId], [leoId, leoId], [leoId, 'private-non-uuid']]) {
+    assert.throws(() => verifyLiveRoomMessage([{ ...targeted, payload: { ...targeted.payload, audienceIds: ids } }], expectedTargeted),
+      /fixture-message could not be corroborated/);
+  }
+});
+
+test('room replay uses only a bearer-authenticated room.join on the broker socket', async t => {
+  const { readLiveRoomReplay } = await import(script);
+  const token = 'synthetic-opaque-token';
+  const roomId = '33333333-3333-4333-8333-333333333333';
+  const server = createServer();
+  t.after(() => server.close());
+  const observed = new Promise((resolve, reject) => server.once('upgrade', (request, socket) => {
+    t.after(() => socket.destroy());
+    try {
+      assert.equal(request.url, '/ws');
+      assert.equal(request.headers.authorization, 'Bearer synthetic-opaque-token');
+      assert.equal(request.headers.origin, undefined);
+      const accept = createHash('sha1').update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+      socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+      socket.once('data', frame => {
+        try {
+          assert.equal(frame[0], 0x81);
+          const offset = (frame[1] & 0x7f) === 126 ? 4 : 2;
+          const mask = frame.subarray(offset, offset + 4);
+          const payload = Buffer.from(frame.subarray(offset + 4).map((byte, i) => byte ^ mask[i % 4]));
+          const rpc = JSON.parse(payload.toString());
+          assert.equal(rpc.jsonrpc, '2.0');
+          assert.equal(rpc.method, 'room.join');
+          assert.equal(rpc.params.contractVersion, 'n2n.room.v1');
+          assert.equal(rpc.params.roomId, roomId);
+          assert.equal(rpc.params.afterSequence, 6);
+          const reply = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { events: [] } }));
+          socket.write(Buffer.concat([Buffer.from([0x81, reply.length]), reply]));
+          resolve();
+        } catch (error) { reject(error); socket.destroy(); }
+      });
+    } catch (error) { reject(error); socket.destroy(); }
+  }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = new URL('http://127.0.0.1:' + server.address().port);
+  const [events] = await Promise.all([readLiveRoomReplay(origin, roomId, token, 6), observed]);
+  assert.deepEqual(events, []);
 });

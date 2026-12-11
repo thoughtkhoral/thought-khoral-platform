@@ -173,6 +173,7 @@ test('selected CLI validates exact sources and actual worker observations before
       brokerOrigin: 'http://127.0.0.1:1', roomId: '33333333-3333-4333-8333-333333333333',
       agentId: '74686f75-6768-746b-686f-72616c000004', workerContainer: 'synthetic-worker',
       factCode: 'Task9-fact-12345678', correctionCode: 'Task9-correction-12345678', interveningCode: 'Task9-intervening-12345678', targetedCanary: 'Task9-targeted-12345678',
+      fixtureActorIds: { maya: '11111111-1111-4111-8111-111111111111', leo: '22222222-2222-4222-8222-222222222222' },
       mayaTokenFile: join(directory, 'maya.token'), leoTokenFile: join(directory, 'leo.token'), evidenceFile };
     writeFileSync(value.mayaTokenFile, token('11111111-1111-4111-8111-111111111111'), { mode: 0o600 });
     writeFileSync(value.leoTokenFile, token('22222222-2222-4222-8222-222222222222'), { mode: 0o600 });
@@ -194,7 +195,7 @@ test('selected CLI validates exact sources and actual worker observations before
       workerImageDigest: 'sha256:2d8bfade27802f910cf68e832722c93b4a2acc2addb825711e1223617a4cd385',
       revisions: { platform: commit('7'), broker: 'fd05cb48b8508e7939f9cdf9df275742a06fc4f8',
         mediator: '6c3d96b4763871b9addc9bc7223e71ee7d38abd9', worker: 'b0d43ec2b5b0c8da035d4ccff754545132b978d4', ui: 'e51d67e9e1a986601df6b5e1acf68aaf7ae0870d' } };
-    for (const key of ['acceptanceProfile', 'platform', 'contract', 'worker']) delete historical[key];
+    for (const key of ['acceptanceProfile', 'platform', 'contract', 'worker', 'fixtureActorIds']) delete historical[key];
     writeFileSync(operator, JSON.stringify(historical)); rmSync(log);
     writeFileSync(join(bin, 'podman'), `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(log)},'historical-inspect');console.log(${JSON.stringify(historical.workerImageDigest)});\n`, { mode: 0o700 });
     result = run(true); assert.notEqual(result.status, 0); assert.match(result.stderr, /interactive operator terminal/);
