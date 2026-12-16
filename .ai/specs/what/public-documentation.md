@@ -38,7 +38,11 @@ apply. Documentation cannot approve implementation, publication or activation.
 - Identify canonical runtime versus prepared-branch applicability. Documentation
   HEADs, published artifacts and frozen runtime acceptance inputs are distinct;
   do not repin a tested source because a prose-only followup advanced HEAD.
-- Document sibling source layout, prerequisites, startup/verification/cleanup and preservation of the external database volume.
+- Document sibling source layout, prerequisites, creating the external
+  PostgreSQL volume (`n2n_postgres-data` by default) when it is absent,
+  startup/verification/cleanup, and preservation of that volume across
+  `podman-compose down`. Start-and-verify must not assume the volume already
+  exists on a cold machine.
 - Separate the deterministic default stack from opt-in Codex packaging and the locally prepared released-v1.1 profile; do not advertise unavailable canonical-runner flags.
 - Describe recipient-scoped secrets/state ownership, admission, proxy/kernel isolation and Compose fail-stop/recreate behavior separately from Kubernetes init/NetworkPolicy.
 - Label component, package, fake-native, real-browser and live-provider evidence separately; activation/provider approvals and configured private operator inputs remain required.
